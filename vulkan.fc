@@ -1,0 +1,554 @@
+// Package vulkan provides pure-FinCore System V AMD64 C FFI bindings for the
+// Vulkan 1.0/1.3 graphics & compute API (libvulkan.so.1, zero GC).
+//
+// Surface creation is intentionally decoupled from windowing toolkits (SDL3,
+// GLFW, Wayland, X11) so this package works for both graphical and headless
+// compute applications.
+package vulkan
+
+// ---------------------------------------------------------------------------
+// Vulkan Constants (x86_64 Linux ABI)
+
+const (
+	VK_SUCCESS               i32 = 0
+	VK_NOT_READY             i32 = 1
+	VK_TIMEOUT               i32 = 2
+	VK_SUBOPTIMAL_KHR        i32 = 1000001003
+	VK_ERROR_OUT_OF_DATE_KHR i32 = -1000001004
+
+	VK_API_VERSION_1_0 u32 = 4194304 // (1 << 22)
+	VK_API_VERSION_1_1 u32 = 4198400 // (1 << 22) | (1 << 12)
+	VK_API_VERSION_1_2 u32 = 4202496 // (1 << 22) | (2 << 12)
+	VK_API_VERSION_1_3 u32 = 4206592 // (1 << 22) | (3 << 12)
+
+	VK_STRUCTURE_TYPE_APP_INFO     u32 = 0
+	VK_STRUCTURE_TYPE_INST_CI      u32 = 1
+	VK_STRUCTURE_TYPE_DEV_Q_CI     u32 = 2
+	VK_STRUCTURE_TYPE_DEV_CI       u32 = 3
+	VK_STRUCTURE_TYPE_SUBMIT_INFO  u32 = 4
+	VK_STRUCTURE_TYPE_FENCE_CI     u32 = 8
+	VK_STRUCTURE_TYPE_SEMAPHORE_CI u32 = 9
+	VK_STRUCTURE_TYPE_IMG_VIEW_CI  u32 = 15
+	VK_STRUCTURE_TYPE_SHADER_CI    u32 = 16
+	VK_STRUCTURE_TYPE_STAGE_CI     u32 = 18
+	VK_STRUCTURE_TYPE_VTX_IN_CI    u32 = 19
+	VK_STRUCTURE_TYPE_IA_CI        u32 = 20
+	VK_STRUCTURE_TYPE_VP_CI        u32 = 22
+	VK_STRUCTURE_TYPE_RAST_CI      u32 = 23
+	VK_STRUCTURE_TYPE_MS_CI        u32 = 24
+	VK_STRUCTURE_TYPE_BLEND_CI     u32 = 26
+	VK_STRUCTURE_TYPE_DYN_CI       u32 = 27
+	VK_STRUCTURE_TYPE_GFX_PIPE_CI  u32 = 28
+	VK_STRUCTURE_TYPE_PIPE_LAY_CI  u32 = 30
+	VK_STRUCTURE_TYPE_FB_CI        u32 = 37
+	VK_STRUCTURE_TYPE_RP_CI        u32 = 38
+	VK_STRUCTURE_TYPE_CMD_POOL_CI  u32 = 39
+	VK_STRUCTURE_TYPE_CMD_ALLOC    u32 = 40
+	VK_STRUCTURE_TYPE_CMD_BEGIN    u32 = 42
+	VK_STRUCTURE_TYPE_RP_BEGIN     u32 = 43
+	VK_STRUCTURE_TYPE_SWAPCHAIN_CI u32 = 1000001000
+	VK_STRUCTURE_TYPE_PRESENT_INFO u32 = 1000001001
+
+	VK_FORMAT_B8G8R8A8_UNORM     u32 = 44
+	VK_FORMAT_B8G8R8A8_SRGB      u32 = 50
+	VK_COLOR_SPACE_SRGB_NONLIN   u32 = 0
+	VK_PRESENT_MODE_IMMEDIATE    u32 = 0
+	VK_PRESENT_MODE_MAILBOX_KHR  u32 = 1
+	VK_PRESENT_MODE_FIFO_KHR     u32 = 2
+	VK_IMAGE_USAGE_COLOR_ATT_BIT u32 = 0x10
+	VK_COMPOSITE_ALPHA_OPAQUE    u32 = 1
+	VK_SHARING_MODE_EXCLUSIVE    u32 = 0
+	VK_SHARING_MODE_CONCURRENT   u32 = 1
+	VK_IMAGE_VIEW_TYPE_2D        u32 = 1
+	VK_IMAGE_ASPECT_COLOR_BIT    u32 = 1
+	VK_SAMPLE_COUNT_1_BIT        u32 = 1
+	VK_ATTACHMENT_LOAD_OP_LOAD   u32 = 0
+	VK_ATTACHMENT_LOAD_OP_CLEAR  u32 = 1
+	VK_ATTACHMENT_LOAD_OP_DONT   u32 = 2
+	VK_ATTACHMENT_STORE_OP_STORE u32 = 0
+	VK_ATTACHMENT_STORE_OP_DONT  u32 = 1
+	VK_IMAGE_LAYOUT_UNDEFINED    u32 = 0
+	VK_IMAGE_LAYOUT_COLOR_ATT    u32 = 2
+	VK_IMAGE_LAYOUT_PRESENT_SRC  u32 = 1000001002
+	VK_PIPELINE_BIND_GRAPHICS    u32 = 0
+	VK_PIPELINE_BIND_COMPUTE     u32 = 1
+	VK_SUBPASS_EXTERNAL          u32 = 0xffffffff
+	VK_STAGE_COLOR_ATT_OUT_BIT   u32 = 0x400
+	VK_ACCESS_COLOR_ATT_WRITE    u32 = 0x100
+	VK_SHADER_STAGE_VERTEX_BIT   u32 = 0x1
+	VK_SHADER_STAGE_FRAGMENT_BIT u32 = 0x10
+	VK_SHADER_STAGE_VERT_FRAG    u32 = 0x11
+	VK_SHADER_STAGE_COMPUTE_BIT  u32 = 0x20
+	VK_PRIMITIVE_TRIANGLE_LIST   u32 = 3
+	VK_POLYGON_MODE_FILL         u32 = 0
+	VK_POLYGON_MODE_LINE         u32 = 1
+	VK_CULL_MODE_NONE            u32 = 0
+	VK_CULL_MODE_BACK_BIT        u32 = 2
+	VK_FRONT_FACE_CCW            u32 = 0
+	VK_FRONT_FACE_CLOCKWISE      u32 = 1
+	VK_COLOR_COMPONENT_RGBA      u32 = 0xf
+	VK_DYNAMIC_STATE_VIEWPORT    u32 = 0
+	VK_DYNAMIC_STATE_SCISSOR     u32 = 1
+	VK_CMD_POOL_RESET_BIT        u32 = 2
+	VK_CMD_BUF_LEVEL_PRIMARY     u32 = 0
+	VK_FENCE_CREATE_SIGNALED_BIT u32 = 1
+	VK_SUBPASS_CONTENTS_INLINE   u32 = 0
+	VK_QUEUE_GRAPHICS_BIT        u32 = 1
+	VK_QUEUE_COMPUTE_BIT         u32 = 2
+	VK_QUEUE_TRANSFER_BIT        u32 = 4
+)
+
+// ---------------------------------------------------------------------------
+// Vulkan C Structs (exact System V x86_64 layout)
+
+type ApplicationInfo struct {
+	sType              u32
+	pNext              u64
+	pApplicationName   u64
+	applicationVersion u32
+	pEngineName        u64
+	engineVersion      u32
+	apiVersion         u32
+}
+
+type InstanceCreateInfo struct {
+	sType                   u32
+	pNext                   u64
+	flags                   u32
+	pApplicationInfo        u64
+	enabledLayerCount       u32
+	ppEnabledLayerNames     u64
+	enabledExtensionCount   u32
+	ppEnabledExtensionNames u64
+}
+
+type QueueFamilyProperties struct {
+	queueFlags                  u32
+	queueCount                  u32
+	timestampValidBits          u32
+	minImageTransferGranularity [3]u32
+}
+
+type DeviceQueueCreateInfo struct {
+	sType            u32
+	pNext            u64
+	flags            u32
+	queueFamilyIndex u32
+	queueCount       u32
+	pQueuePriorities u64
+}
+
+type DeviceCreateInfo struct {
+	sType                   u32
+	pNext                   u64
+	flags                   u32
+	queueCreateInfoCount    u32
+	pQueueCreateInfos       u64
+	enabledLayerCount       u32
+	ppEnabledLayerNames     u64
+	enabledExtensionCount   u32
+	ppEnabledExtensionNames u64
+	pEnabledFeatures        u64
+}
+
+type SurfaceCapabilitiesKHR struct {
+	minImageCount           u32
+	maxImageCount           u32
+	currentExtentW          u32
+	currentExtentH          u32
+	minImageExtentW         u32
+	minImageExtentH         u32
+	maxImageExtentW         u32
+	maxImageExtentH         u32
+	maxImageArrayLayers     u32
+	supportedTransforms     u32
+	currentTransform        u32
+	supportedCompositeAlpha u32
+	supportedUsageFlags     u32
+}
+
+type SurfaceFormatKHR struct {
+	format     u32
+	colorSpace u32
+}
+
+type SwapchainCreateInfoKHR struct {
+	sType                 u32
+	pNext                 u64
+	flags                 u32
+	surface               u64
+	minImageCount         u32
+	imageFormat           u32
+	imageColorSpace       u32
+	imageExtentW          u32
+	imageExtentH          u32
+	imageArrayLayers      u32
+	imageUsage            u32
+	imageSharingMode      u32
+	queueFamilyIndexCount u32
+	pQueueFamilyIndices   u64
+	preTransform          u32
+	compositeAlpha        u32
+	presentMode           u32
+	clipped               u32
+	oldSwapchain          u64
+}
+
+type ImageViewCreateInfo struct {
+	sType      u32
+	pNext      u64
+	flags      u32
+	image      u64
+	viewType   u32
+	format     u32
+	compR      u32
+	compG      u32
+	compB      u32
+	compA      u32
+	aspectMask u32
+	baseMip    u32
+	levelCount u32
+	baseLayer  u32
+	layerCount u32
+}
+
+type AttachmentDescription struct {
+	flags          u32
+	format         u32
+	samples        u32
+	loadOp         u32
+	storeOp        u32
+	stencilLoadOp  u32
+	stencilStoreOp u32
+	initialLayout  u32
+	finalLayout    u32
+}
+
+type AttachmentReference struct {
+	attachment u32
+	layout     u32
+}
+
+type SubpassDescription struct {
+	flags                   u32
+	pipelineBindPoint       u32
+	inputAttachmentCount    u32
+	pInputAttachments       u64
+	colorAttachmentCount    u32
+	pColorAttachments       u64
+	pResolveAttachments     u64
+	pDepthStencilAttachment u64
+	preserveAttachmentCount u32
+	pPreserveAttachments    u64
+}
+
+type SubpassDependency struct {
+	srcSubpass      u32
+	dstSubpass      u32
+	srcStageMask    u32
+	dstStageMask    u32
+	srcAccessMask   u32
+	dstAccessMask   u32
+	dependencyFlags u32
+}
+
+type RenderPassCreateInfo struct {
+	sType           u32
+	pNext           u64
+	flags           u32
+	attachmentCount u32
+	pAttachments    u64
+	subpassCount    u32
+	pSubpasses      u64
+	dependencyCount u32
+	pDependencies   u64
+}
+
+type FramebufferCreateInfo struct {
+	sType           u32
+	pNext           u64
+	flags           u32
+	renderPass      u64
+	attachmentCount u32
+	pAttachments    u64
+	width           u32
+	height          u32
+	layers          u32
+}
+
+type ShaderModuleCreateInfo struct {
+	sType    u32
+	pNext    u64
+	flags    u32
+	codeSize usize
+	pCode    u64
+}
+
+type PipelineShaderStageCreateInfo struct {
+	sType               u32
+	pNext               u64
+	flags               u32
+	stage               u32
+	module              u64
+	pName               u64
+	pSpecializationInfo u64
+}
+
+type PipelineVertexInputStateCreateInfo struct {
+	sType                           u32
+	pNext                           u64
+	flags                           u32
+	vertexBindingDescriptionCount   u32
+	pVertexBindingDescriptions      u64
+	vertexAttributeDescriptionCount u32
+	pVertexAttributeDescriptions    u64
+}
+
+type PipelineInputAssemblyStateCreateInfo struct {
+	sType                  u32
+	pNext                  u64
+	flags                  u32
+	topology               u32
+	primitiveRestartEnable u32
+}
+
+type Viewport struct {
+	x        f32
+	y        f32
+	width    f32
+	height   f32
+	minDepth f32
+	maxDepth f32
+}
+
+type Rect2D struct {
+	offsetX i32
+	offsetY i32
+	extentW u32
+	extentH u32
+}
+
+type PipelineViewportStateCreateInfo struct {
+	sType         u32
+	pNext         u64
+	flags         u32
+	viewportCount u32
+	pViewports    u64
+	scissorCount  u32
+	pScissors     u64
+}
+
+type PipelineRasterizationStateCreateInfo struct {
+	sType                   u32
+	pNext                   u64
+	flags                   u32
+	depthClampEnable        u32
+	rasterizerDiscardEnable u32
+	polygonMode             u32
+	cullMode                u32
+	frontFace               u32
+	depthBiasEnable         u32
+	depthBiasConstantFactor f32
+	depthBiasClamp          f32
+	depthBiasSlopeFactor    f32
+	lineWidth               f32
+}
+
+type PipelineMultisampleStateCreateInfo struct {
+	sType                 u32
+	pNext                 u64
+	flags                 u32
+	rasterizationSamples  u32
+	sampleShadingEnable   u32
+	minSampleShading      f32
+	pSampleMask           u64
+	alphaToCoverageEnable u32
+	alphaToOneEnable      u32
+}
+
+type PipelineColorBlendAttachmentState struct {
+	blendEnable         u32
+	srcColorBlendFactor u32
+	dstColorBlendFactor u32
+	colorBlendOp        u32
+	srcAlphaBlendFactor u32
+	dstAlphaBlendFactor u32
+	alphaBlendOp        u32
+	colorWriteMask      u32
+}
+
+type PipelineColorBlendStateCreateInfo struct {
+	sType           u32
+	pNext           u64
+	flags           u32
+	logicOpEnable   u32
+	logicOp         u32
+	attachmentCount u32
+	pAttachments    u64
+	blendConstants  [4]f32
+}
+
+type PipelineDynamicStateCreateInfo struct {
+	sType             u32
+	pNext             u64
+	flags             u32
+	dynamicStateCount u32
+	pDynamicStates    u64
+}
+
+type PushConstantRange struct {
+	stageFlags u32
+	offset     u32
+	size       u32
+}
+
+type PipelineLayoutCreateInfo struct {
+	sType                  u32
+	pNext                  u64
+	flags                  u32
+	setLayoutCount         u32
+	pSetLayouts            u64
+	pushConstantRangeCount u32
+	pPushConstantRanges    u64
+}
+
+type GraphicsPipelineCreateInfo struct {
+	sType               u32
+	pNext               u64
+	flags               u32
+	stageCount          u32
+	pStages             u64
+	pVertexInputState   u64
+	pInputAssemblyState u64
+	pTessellationState  u64
+	pViewportState      u64
+	pRasterizationState u64
+	pMultisampleState   u64
+	pDepthStencilState  u64
+	pColorBlendState    u64
+	pDynamicState       u64
+	layout              u64
+	renderPass          u64
+	subpass             u32
+	basePipelineHandle  u64
+	basePipelineIndex   i32
+}
+
+type CommandPoolCreateInfo struct {
+	sType            u32
+	pNext            u64
+	flags            u32
+	queueFamilyIndex u32
+}
+
+type CommandBufferAllocateInfo struct {
+	sType              u32
+	pNext              u64
+	commandPool        u64
+	level              u32
+	commandBufferCount u32
+}
+
+type CommandBufferBeginInfo struct {
+	sType            u32
+	pNext            u64
+	flags            u32
+	pInheritanceInfo u64
+}
+
+type RenderPassBeginInfo struct {
+	sType           u32
+	pNext           u64
+	renderPass      u64
+	framebuffer     u64
+	renderArea      Rect2D
+	clearValueCount u32
+	pClearValues    u64
+}
+
+type SemaphoreCreateInfo struct {
+	sType u32
+	pNext u64
+	flags u32
+}
+
+type FenceCreateInfo struct {
+	sType u32
+	pNext u64
+	flags u32
+}
+
+type SubmitInfo struct {
+	sType                u32
+	pNext                u64
+	waitSemaphoreCount   u32
+	pWaitSemaphores      u64
+	pWaitDstStageMask    u64
+	commandBufferCount   u32
+	pCommandBuffers      u64
+	signalSemaphoreCount u32
+	pSignalSemaphores    u64
+}
+
+type PresentInfoKHR struct {
+	sType              u32
+	pNext              u64
+	waitSemaphoreCount u32
+	pWaitSemaphores    u64
+	swapchainCount     u32
+	pSwapchains        u64
+	pImageIndices      u64
+	pResults           u64
+}
+
+// ---------------------------------------------------------------------------
+// Vulkan C FFI Declarations (System V AMD64 ABI)
+
+extern "vkCreateInstance" driver func CreateInstance(info const *InstanceCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyInstance" driver func DestroyInstance(inst u64, alloc u64)
+extern "vkEnumeratePhysicalDevices" driver func EnumeratePhysicalDevices(inst u64, pCount *u32, pDevs *u64) i32
+extern "vkGetPhysicalDeviceQueueFamilyProperties" driver func GetPhysicalDeviceQueueFamilyProperties(phys u64, pCount *u32, pProps *QueueFamilyProperties)
+extern "vkGetPhysicalDeviceSurfaceSupportKHR" driver func GetPhysicalDeviceSurfaceSupportKHR(phys u64, qFam u32, surface u64, pSup *u32) i32
+extern "vkGetPhysicalDeviceSurfaceCapabilitiesKHR" driver func GetPhysicalDeviceSurfaceCapabilitiesKHR(phys u64, surface u64, pCaps *SurfaceCapabilitiesKHR) i32
+extern "vkGetPhysicalDeviceSurfaceFormatsKHR" driver func GetPhysicalDeviceSurfaceFormatsKHR(phys u64, surface u64, pCount *u32, pFmts *SurfaceFormatKHR) i32
+extern "vkCreateDevice" driver func CreateDevice(phys u64, info const *DeviceCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyDevice" driver func DestroyDevice(dev u64, alloc u64)
+extern "vkDeviceWaitIdle" driver func DeviceWaitIdle(dev u64) i32
+extern "vkGetDeviceQueue" driver func GetDeviceQueue(dev u64, qFam u32, qIdx u32, out *u64)
+extern "vkCreateSwapchainKHR" driver func CreateSwapchainKHR(dev u64, info const *SwapchainCreateInfoKHR, alloc u64, out *u64) i32
+extern "vkDestroySwapchainKHR" driver func DestroySwapchainKHR(dev u64, sc u64, alloc u64)
+extern "vkGetSwapchainImagesKHR" driver func GetSwapchainImagesKHR(dev u64, sc u64, pCount *u32, pImgs *u64) i32
+extern "vkCreateImageView" driver func CreateImageView(dev u64, info const *ImageViewCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyImageView" driver func DestroyImageView(dev u64, iv u64, alloc u64)
+extern "vkCreateRenderPass" driver func CreateRenderPass(dev u64, info const *RenderPassCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyRenderPass" driver func DestroyRenderPass(dev u64, rp u64, alloc u64)
+extern "vkCreateFramebuffer" driver func CreateFramebuffer(dev u64, info const *FramebufferCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyFramebuffer" driver func DestroyFramebuffer(dev u64, fb u64, alloc u64)
+extern "vkCreateShaderModule" driver func CreateShaderModule(dev u64, info const *ShaderModuleCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyShaderModule" driver func DestroyShaderModule(dev u64, sm u64, alloc u64)
+extern "vkCreatePipelineLayout" driver func CreatePipelineLayout(dev u64, info const *PipelineLayoutCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyPipelineLayout" driver func DestroyPipelineLayout(dev u64, pl u64, alloc u64)
+extern "vkCreateGraphicsPipelines" driver func CreateGraphicsPipelines(dev u64, cache u64, count u32, info const *GraphicsPipelineCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyPipeline" driver func DestroyPipeline(dev u64, pipe u64, alloc u64)
+extern "vkCreateCommandPool" driver func CreateCommandPool(dev u64, info const *CommandPoolCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyCommandPool" driver func DestroyCommandPool(dev u64, cp u64, alloc u64)
+extern "vkAllocateCommandBuffers" driver func AllocateCommandBuffers(dev u64, info const *CommandBufferAllocateInfo, out *u64) i32
+extern "vkResetCommandBuffer" driver func ResetCommandBuffer(cmd u64, flags u32) i32
+extern "vkBeginCommandBuffer" driver func BeginCommandBuffer(cmd u64, info const *CommandBufferBeginInfo) i32
+extern "vkEndCommandBuffer" driver func EndCommandBuffer(cmd u64) i32
+extern "vkCmdBeginRenderPass" driver func CmdBeginRenderPass(cmd u64, info const *RenderPassBeginInfo, contents u32)
+extern "vkCmdEndRenderPass" driver func CmdEndRenderPass(cmd u64)
+extern "vkCmdBindPipeline" driver func CmdBindPipeline(cmd u64, bindPoint u32, pipe u64)
+extern "vkCmdSetViewport" driver func CmdSetViewport(cmd u64, first u32, count u32, pVp const *Viewport)
+extern "vkCmdSetScissor" driver func CmdSetScissor(cmd u64, first u32, count u32, pSc const *Rect2D)
+extern "vkCmdPushConstants" driver func CmdPushConstants(cmd u64, layout u64, stageFlags u32, offset u32, size u32, pValues u64)
+extern "vkCmdDraw" driver func CmdDraw(cmd u64, vtxCount u32, instCount u32, firstVtx u32, firstInst u32)
+extern "vkCreateSemaphore" driver func CreateSemaphore(dev u64, info const *SemaphoreCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroySemaphore" driver func DestroySemaphore(dev u64, sem u64, alloc u64)
+extern "vkCreateFence" driver func CreateFence(dev u64, info const *FenceCreateInfo, alloc u64, out *u64) i32
+extern "vkDestroyFence" driver func DestroyFence(dev u64, f u64, alloc u64)
+extern "vkWaitForFences" driver func WaitForFences(dev u64, count u32, pFences const *u64, waitAll u32, timeout u64) i32
+extern "vkResetFences" driver func ResetFences(dev u64, count u32, pFences const *u64) i32
+extern "vkAcquireNextImageKHR" driver func AcquireNextImageKHR(dev u64, sc u64, timeout u64, sem u64, fence u64, pIdx *u32) i32
+extern "vkQueueSubmit" driver func QueueSubmit(q u64, count u32, pSub const *SubmitInfo, fence u64) i32
+extern "vkQueuePresentKHR" driver func QueuePresentKHR(q u64, pPres const *PresentInfoKHR) i32
