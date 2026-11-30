@@ -102,403 +102,403 @@ const (
 // Vulkan C Structs (exact System V x86_64 layout)
 
 type ApplicationInfo struct {
-	sType              u32
-	pNext              u64
-	pApplicationName   u64
-	applicationVersion u32
-	pEngineName        u64
-	engineVersion      u32
-	apiVersion         u32
+	SType              u32
+	PNext              u64
+	PApplicationName   u64
+	ApplicationVersion u32
+	PEngineName        u64
+	EngineVersion      u32
+	ApiVersion         u32
 }
 
 type InstanceCreateInfo struct {
-	sType                   u32
-	pNext                   u64
-	flags                   u32
-	pApplicationInfo        u64
-	enabledLayerCount       u32
-	ppEnabledLayerNames     u64
-	enabledExtensionCount   u32
-	ppEnabledExtensionNames u64
+	SType                   u32
+	PNext                   u64
+	Flags                   u32
+	PApplicationInfo        u64
+	EnabledLayerCount       u32
+	PpEnabledLayerNames     u64
+	EnabledExtensionCount   u32
+	PpEnabledExtensionNames u64
 }
 
 type QueueFamilyProperties struct {
-	queueFlags                  u32
-	queueCount                  u32
-	timestampValidBits          u32
-	minImageTransferGranularity [3]u32
+	QueueFlags                  u32
+	QueueCount                  u32
+	TimestampValidBits          u32
+	MinImageTransferGranularity [3]u32
 }
 
 type DeviceQueueCreateInfo struct {
-	sType            u32
-	pNext            u64
-	flags            u32
-	queueFamilyIndex u32
-	queueCount       u32
-	pQueuePriorities u64
+	SType            u32
+	PNext            u64
+	Flags            u32
+	QueueFamilyIndex u32
+	QueueCount       u32
+	PQueuePriorities u64
 }
 
 type DeviceCreateInfo struct {
-	sType                   u32
-	pNext                   u64
-	flags                   u32
-	queueCreateInfoCount    u32
-	pQueueCreateInfos       u64
-	enabledLayerCount       u32
-	ppEnabledLayerNames     u64
-	enabledExtensionCount   u32
-	ppEnabledExtensionNames u64
-	pEnabledFeatures        u64
+	SType                   u32
+	PNext                   u64
+	Flags                   u32
+	QueueCreateInfoCount    u32
+	PQueueCreateInfos       u64
+	EnabledLayerCount       u32
+	PpEnabledLayerNames     u64
+	EnabledExtensionCount   u32
+	PpEnabledExtensionNames u64
+	PEnabledFeatures        u64
 }
 
 type SurfaceCapabilitiesKHR struct {
-	minImageCount           u32
-	maxImageCount           u32
-	currentExtentW          u32
-	currentExtentH          u32
-	minImageExtentW         u32
-	minImageExtentH         u32
-	maxImageExtentW         u32
-	maxImageExtentH         u32
-	maxImageArrayLayers     u32
-	supportedTransforms     u32
-	currentTransform        u32
-	supportedCompositeAlpha u32
-	supportedUsageFlags     u32
+	MinImageCount           u32
+	MaxImageCount           u32
+	CurrentExtentW          u32
+	CurrentExtentH          u32
+	MinImageExtentW         u32
+	MinImageExtentH         u32
+	MaxImageExtentW         u32
+	MaxImageExtentH         u32
+	MaxImageArrayLayers     u32
+	SupportedTransforms     u32
+	CurrentTransform        u32
+	SupportedCompositeAlpha u32
+	SupportedUsageFlags     u32
 }
 
 type SurfaceFormatKHR struct {
-	format     u32
-	colorSpace u32
+	Format     u32
+	ColorSpace u32
 }
 
 type SwapchainCreateInfoKHR struct {
-	sType                 u32
-	pNext                 u64
-	flags                 u32
-	surface               u64
-	minImageCount         u32
-	imageFormat           u32
-	imageColorSpace       u32
-	imageExtentW          u32
-	imageExtentH          u32
-	imageArrayLayers      u32
-	imageUsage            u32
-	imageSharingMode      u32
-	queueFamilyIndexCount u32
-	pQueueFamilyIndices   u64
-	preTransform          u32
-	compositeAlpha        u32
-	presentMode           u32
-	clipped               u32
-	oldSwapchain          u64
+	SType                 u32
+	PNext                 u64
+	Flags                 u32
+	Surface               u64
+	MinImageCount         u32
+	ImageFormat           u32
+	ImageColorSpace       u32
+	ImageExtentW          u32
+	ImageExtentH          u32
+	ImageArrayLayers      u32
+	ImageUsage            u32
+	ImageSharingMode      u32
+	QueueFamilyIndexCount u32
+	PQueueFamilyIndices   u64
+	PreTransform          u32
+	CompositeAlpha        u32
+	PresentMode           u32
+	Clipped               u32
+	OldSwapchain          u64
 }
 
 type ImageViewCreateInfo struct {
-	sType      u32
-	pNext      u64
-	flags      u32
-	image      u64
-	viewType   u32
-	format     u32
-	compR      u32
-	compG      u32
-	compB      u32
-	compA      u32
-	aspectMask u32
-	baseMip    u32
-	levelCount u32
-	baseLayer  u32
-	layerCount u32
+	SType      u32
+	PNext      u64
+	Flags      u32
+	Image      u64
+	ViewType   u32
+	Format     u32
+	CompR      u32
+	CompG      u32
+	CompB      u32
+	CompA      u32
+	AspectMask u32
+	BaseMip    u32
+	LevelCount u32
+	BaseLayer  u32
+	LayerCount u32
 }
 
 type AttachmentDescription struct {
-	flags          u32
-	format         u32
-	samples        u32
-	loadOp         u32
-	storeOp        u32
-	stencilLoadOp  u32
-	stencilStoreOp u32
-	initialLayout  u32
-	finalLayout    u32
+	Flags          u32
+	Format         u32
+	Samples        u32
+	LoadOp         u32
+	StoreOp        u32
+	StencilLoadOp  u32
+	StencilStoreOp u32
+	InitialLayout  u32
+	FinalLayout    u32
 }
 
 type AttachmentReference struct {
-	attachment u32
-	layout     u32
+	Attachment u32
+	Layout     u32
 }
 
 type SubpassDescription struct {
-	flags                   u32
-	pipelineBindPoint       u32
-	inputAttachmentCount    u32
-	pInputAttachments       u64
-	colorAttachmentCount    u32
-	pColorAttachments       u64
-	pResolveAttachments     u64
-	pDepthStencilAttachment u64
-	preserveAttachmentCount u32
-	pPreserveAttachments    u64
+	Flags                   u32
+	PipelineBindPoint       u32
+	InputAttachmentCount    u32
+	PInputAttachments       u64
+	ColorAttachmentCount    u32
+	PColorAttachments       u64
+	PResolveAttachments     u64
+	PDepthStencilAttachment u64
+	PreserveAttachmentCount u32
+	PPreserveAttachments    u64
 }
 
 type SubpassDependency struct {
-	srcSubpass      u32
-	dstSubpass      u32
-	srcStageMask    u32
-	dstStageMask    u32
-	srcAccessMask   u32
-	dstAccessMask   u32
-	dependencyFlags u32
+	SrcSubpass      u32
+	DstSubpass      u32
+	SrcStageMask    u32
+	DstStageMask    u32
+	SrcAccessMask   u32
+	DstAccessMask   u32
+	DependencyFlags u32
 }
 
 type RenderPassCreateInfo struct {
-	sType           u32
-	pNext           u64
-	flags           u32
-	attachmentCount u32
-	pAttachments    u64
-	subpassCount    u32
-	pSubpasses      u64
-	dependencyCount u32
-	pDependencies   u64
+	SType           u32
+	PNext           u64
+	Flags           u32
+	AttachmentCount u32
+	PAttachments    u64
+	SubpassCount    u32
+	PSubpasses      u64
+	DependencyCount u32
+	PDependencies   u64
 }
 
 type FramebufferCreateInfo struct {
-	sType           u32
-	pNext           u64
-	flags           u32
-	renderPass      u64
-	attachmentCount u32
-	pAttachments    u64
-	width           u32
-	height          u32
-	layers          u32
+	SType           u32
+	PNext           u64
+	Flags           u32
+	RenderPass      u64
+	AttachmentCount u32
+	PAttachments    u64
+	Width           u32
+	Height          u32
+	Layers          u32
 }
 
 type ShaderModuleCreateInfo struct {
-	sType    u32
-	pNext    u64
-	flags    u32
-	codeSize usize
-	pCode    u64
+	SType    u32
+	PNext    u64
+	Flags    u32
+	CodeSize usize
+	PCode    u64
 }
 
 type PipelineShaderStageCreateInfo struct {
-	sType               u32
-	pNext               u64
-	flags               u32
-	stage               u32
-	module              u64
-	pName               u64
-	pSpecializationInfo u64
+	SType               u32
+	PNext               u64
+	Flags               u32
+	Stage               u32
+	Module              u64
+	PName               u64
+	PSpecializationInfo u64
 }
 
 type PipelineVertexInputStateCreateInfo struct {
-	sType                           u32
-	pNext                           u64
-	flags                           u32
-	vertexBindingDescriptionCount   u32
-	pVertexBindingDescriptions      u64
-	vertexAttributeDescriptionCount u32
-	pVertexAttributeDescriptions    u64
+	SType                           u32
+	PNext                           u64
+	Flags                           u32
+	VertexBindingDescriptionCount   u32
+	PVertexBindingDescriptions      u64
+	VertexAttributeDescriptionCount u32
+	PVertexAttributeDescriptions    u64
 }
 
 type PipelineInputAssemblyStateCreateInfo struct {
-	sType                  u32
-	pNext                  u64
-	flags                  u32
-	topology               u32
-	primitiveRestartEnable u32
+	SType                  u32
+	PNext                  u64
+	Flags                  u32
+	Topology               u32
+	PrimitiveRestartEnable u32
 }
 
 type Viewport struct {
-	x        f32
-	y        f32
-	width    f32
-	height   f32
-	minDepth f32
-	maxDepth f32
+	X        f32
+	Y        f32
+	Width    f32
+	Height   f32
+	MinDepth f32
+	MaxDepth f32
 }
 
 type Rect2D struct {
-	offsetX i32
-	offsetY i32
-	extentW u32
-	extentH u32
+	OffsetX i32
+	OffsetY i32
+	ExtentW u32
+	ExtentH u32
 }
 
 type PipelineViewportStateCreateInfo struct {
-	sType         u32
-	pNext         u64
-	flags         u32
-	viewportCount u32
-	pViewports    u64
-	scissorCount  u32
-	pScissors     u64
+	SType         u32
+	PNext         u64
+	Flags         u32
+	ViewportCount u32
+	PViewports    u64
+	ScissorCount  u32
+	PScissors     u64
 }
 
 type PipelineRasterizationStateCreateInfo struct {
-	sType                   u32
-	pNext                   u64
-	flags                   u32
-	depthClampEnable        u32
-	rasterizerDiscardEnable u32
-	polygonMode             u32
-	cullMode                u32
-	frontFace               u32
-	depthBiasEnable         u32
-	depthBiasConstantFactor f32
-	depthBiasClamp          f32
-	depthBiasSlopeFactor    f32
-	lineWidth               f32
+	SType                   u32
+	PNext                   u64
+	Flags                   u32
+	DepthClampEnable        u32
+	RasterizerDiscardEnable u32
+	PolygonMode             u32
+	CullMode                u32
+	FrontFace               u32
+	DepthBiasEnable         u32
+	DepthBiasConstantFactor f32
+	DepthBiasClamp          f32
+	DepthBiasSlopeFactor    f32
+	LineWidth               f32
 }
 
 type PipelineMultisampleStateCreateInfo struct {
-	sType                 u32
-	pNext                 u64
-	flags                 u32
-	rasterizationSamples  u32
-	sampleShadingEnable   u32
-	minSampleShading      f32
-	pSampleMask           u64
-	alphaToCoverageEnable u32
-	alphaToOneEnable      u32
+	SType                 u32
+	PNext                 u64
+	Flags                 u32
+	RasterizationSamples  u32
+	SampleShadingEnable   u32
+	MinSampleShading      f32
+	PSampleMask           u64
+	AlphaToCoverageEnable u32
+	AlphaToOneEnable      u32
 }
 
 type PipelineColorBlendAttachmentState struct {
-	blendEnable         u32
-	srcColorBlendFactor u32
-	dstColorBlendFactor u32
-	colorBlendOp        u32
-	srcAlphaBlendFactor u32
-	dstAlphaBlendFactor u32
-	alphaBlendOp        u32
-	colorWriteMask      u32
+	BlendEnable         u32
+	SrcColorBlendFactor u32
+	DstColorBlendFactor u32
+	ColorBlendOp        u32
+	SrcAlphaBlendFactor u32
+	DstAlphaBlendFactor u32
+	AlphaBlendOp        u32
+	ColorWriteMask      u32
 }
 
 type PipelineColorBlendStateCreateInfo struct {
-	sType           u32
-	pNext           u64
-	flags           u32
-	logicOpEnable   u32
-	logicOp         u32
-	attachmentCount u32
-	pAttachments    u64
-	blendConstants  [4]f32
+	SType           u32
+	PNext           u64
+	Flags           u32
+	LogicOpEnable   u32
+	LogicOp         u32
+	AttachmentCount u32
+	PAttachments    u64
+	BlendConstants  [4]f32
 }
 
 type PipelineDynamicStateCreateInfo struct {
-	sType             u32
-	pNext             u64
-	flags             u32
-	dynamicStateCount u32
-	pDynamicStates    u64
+	SType             u32
+	PNext             u64
+	Flags             u32
+	DynamicStateCount u32
+	PDynamicStates    u64
 }
 
 type PushConstantRange struct {
-	stageFlags u32
-	offset     u32
-	size       u32
+	StageFlags u32
+	Offset     u32
+	Size       u32
 }
 
 type PipelineLayoutCreateInfo struct {
-	sType                  u32
-	pNext                  u64
-	flags                  u32
-	setLayoutCount         u32
-	pSetLayouts            u64
-	pushConstantRangeCount u32
-	pPushConstantRanges    u64
+	SType                  u32
+	PNext                  u64
+	Flags                  u32
+	SetLayoutCount         u32
+	PSetLayouts            u64
+	PushConstantRangeCount u32
+	PPushConstantRanges    u64
 }
 
 type GraphicsPipelineCreateInfo struct {
-	sType               u32
-	pNext               u64
-	flags               u32
-	stageCount          u32
-	pStages             u64
-	pVertexInputState   u64
-	pInputAssemblyState u64
-	pTessellationState  u64
-	pViewportState      u64
-	pRasterizationState u64
-	pMultisampleState   u64
-	pDepthStencilState  u64
-	pColorBlendState    u64
-	pDynamicState       u64
-	layout              u64
-	renderPass          u64
-	subpass             u32
-	basePipelineHandle  u64
-	basePipelineIndex   i32
+	SType               u32
+	PNext               u64
+	Flags               u32
+	StageCount          u32
+	PStages             u64
+	PVertexInputState   u64
+	PInputAssemblyState u64
+	PTessellationState  u64
+	PViewportState      u64
+	PRasterizationState u64
+	PMultisampleState   u64
+	PDepthStencilState  u64
+	PColorBlendState    u64
+	PDynamicState       u64
+	Layout              u64
+	RenderPass          u64
+	Subpass             u32
+	BasePipelineHandle  u64
+	BasePipelineIndex   i32
 }
 
 type CommandPoolCreateInfo struct {
-	sType            u32
-	pNext            u64
-	flags            u32
-	queueFamilyIndex u32
+	SType            u32
+	PNext            u64
+	Flags            u32
+	QueueFamilyIndex u32
 }
 
 type CommandBufferAllocateInfo struct {
-	sType              u32
-	pNext              u64
-	commandPool        u64
-	level              u32
-	commandBufferCount u32
+	SType              u32
+	PNext              u64
+	CommandPool        u64
+	Level              u32
+	CommandBufferCount u32
 }
 
 type CommandBufferBeginInfo struct {
-	sType            u32
-	pNext            u64
-	flags            u32
-	pInheritanceInfo u64
+	SType            u32
+	PNext            u64
+	Flags            u32
+	PInheritanceInfo u64
 }
 
 type RenderPassBeginInfo struct {
-	sType           u32
-	pNext           u64
-	renderPass      u64
-	framebuffer     u64
-	renderArea      Rect2D
-	clearValueCount u32
-	pClearValues    u64
+	SType           u32
+	PNext           u64
+	RenderPass      u64
+	Framebuffer     u64
+	RenderArea      Rect2D
+	ClearValueCount u32
+	PClearValues    u64
 }
 
 type SemaphoreCreateInfo struct {
-	sType u32
-	pNext u64
-	flags u32
+	SType u32
+	PNext u64
+	Flags u32
 }
 
 type FenceCreateInfo struct {
-	sType u32
-	pNext u64
-	flags u32
+	SType u32
+	PNext u64
+	Flags u32
 }
 
 type SubmitInfo struct {
-	sType                u32
-	pNext                u64
-	waitSemaphoreCount   u32
-	pWaitSemaphores      u64
-	pWaitDstStageMask    u64
-	commandBufferCount   u32
-	pCommandBuffers      u64
-	signalSemaphoreCount u32
-	pSignalSemaphores    u64
+	SType                u32
+	PNext                u64
+	WaitSemaphoreCount   u32
+	PWaitSemaphores      u64
+	PWaitDstStageMask    u64
+	CommandBufferCount   u32
+	PCommandBuffers      u64
+	SignalSemaphoreCount u32
+	PSignalSemaphores    u64
 }
 
 type PresentInfoKHR struct {
-	sType              u32
-	pNext              u64
-	waitSemaphoreCount u32
-	pWaitSemaphores    u64
-	swapchainCount     u32
-	pSwapchains        u64
-	pImageIndices      u64
-	pResults           u64
+	SType              u32
+	PNext              u64
+	WaitSemaphoreCount u32
+	PWaitSemaphores    u64
+	SwapchainCount     u32
+	PSwapchains        u64
+	PImageIndices      u64
+	PResults           u64
 }
 
 // ---------------------------------------------------------------------------
