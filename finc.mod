@@ -1,5 +1,5 @@
-module github.com/rosenk/finc-vulkan
+module github.com/fincore-lang/finc-vulkan
 
-finc 0.11
+finc 0.13.0
 
 link vulkan
