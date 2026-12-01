@@ -1,4 +1,4 @@
-module github.com/fincore-lang/finc-vulkan
+module github.com/fincore-lang/vulkan
 
 finc 0.13.0
 
