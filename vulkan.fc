@@ -4,7 +4,7 @@
 // Surface creation is intentionally decoupled from windowing toolkits (SDL3,
 // GLFW, Wayland, X11) so this package works for both graphical and headless
 // compute applications.
-package vulkan
+package vulkan with Unsafe
 
 // ---------------------------------------------------------------------------
 // Vulkan Constants (x86_64 Linux ABI)
