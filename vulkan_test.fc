@@ -1,0 +1,22 @@
+package vulkan
+
+import "std/testing"
+
+func TestVulkanConstantsAndStructs(t *testing.T) {
+	t.AssertEqInt(i64(VK_SUCCESS), 0, "VK_SUCCESS == 0")
+	t.AssertEqUint(u64(VK_API_VERSION_1_0), u64(1)<<22, "Vulkan 1.0 version encoding")
+	t.AssertEqUint(u64(VK_API_VERSION_1_3), (u64(1)<<22)|(u64(3)<<12), "Vulkan 1.3 version encoding")
+	t.AssertEqUint(u64(VK_SHADER_STAGE_VERT_FRAG), u64(VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT), "vert|frag mask")
+
+	info := ApplicationInfo{
+		SType:      VK_STRUCTURE_TYPE_APP_INFO,
+		ApiVersion: VK_API_VERSION_1_3,
+	}
+	t.AssertEqUint(u64(info.SType), u64(VK_STRUCTURE_TYPE_APP_INFO), "ApplicationInfo SType")
+	t.AssertEqUint(u64(info.ApiVersion), u64(VK_API_VERSION_1_3), "ApplicationInfo ApiVersion")
+
+	inst := InstanceCreateInfo{
+		SType: VK_STRUCTURE_TYPE_INST_CI,
+	}
+	t.AssertEqUint(u64(inst.SType), u64(VK_STRUCTURE_TYPE_INST_CI), "InstanceCreateInfo SType")
+}
