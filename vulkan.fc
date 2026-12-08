@@ -4,7 +4,7 @@
 // Surface creation is intentionally decoupled from windowing toolkits (SDL3,
 // GLFW, Wayland, X11) so this package works for both graphical and headless
 // compute applications.
-package vulkan with Unsafe
+package vulkan with FFI
 
 // ---------------------------------------------------------------------------
 // Vulkan Constants (x86_64 Linux ABI)
@@ -524,51 +524,51 @@ type PresentInfoKHR struct {
 // ---------------------------------------------------------------------------
 // Vulkan C FFI Declarations (System V AMD64 ABI)
 
-extern "vkCreateInstance" func CreateInstance(info const *InstanceCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyInstance" func DestroyInstance(inst u64, alloc u64)
-extern "vkEnumeratePhysicalDevices" func EnumeratePhysicalDevices(inst u64, pCount *u32, pDevs *u64) i32
-extern "vkGetPhysicalDeviceQueueFamilyProperties" func GetPhysicalDeviceQueueFamilyProperties(phys u64, pCount *u32, pProps *QueueFamilyProperties)
-extern "vkGetPhysicalDeviceSurfaceSupportKHR" func GetPhysicalDeviceSurfaceSupportKHR(phys u64, qFam u32, surface u64, pSup *u32) i32
-extern "vkGetPhysicalDeviceSurfaceCapabilitiesKHR" func GetPhysicalDeviceSurfaceCapabilitiesKHR(phys u64, surface u64, pCaps *SurfaceCapabilitiesKHR) i32
-extern "vkGetPhysicalDeviceSurfaceFormatsKHR" func GetPhysicalDeviceSurfaceFormatsKHR(phys u64, surface u64, pCount *u32, pFmts *SurfaceFormatKHR) i32
-extern "vkCreateDevice" func CreateDevice(phys u64, info const *DeviceCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyDevice" func DestroyDevice(dev u64, alloc u64)
-extern "vkDeviceWaitIdle" func DeviceWaitIdle(dev u64) i32
-extern "vkGetDeviceQueue" func GetDeviceQueue(dev u64, qFam u32, qIdx u32, out *u64)
-extern "vkCreateSwapchainKHR" func CreateSwapchainKHR(dev u64, info const *SwapchainCreateInfoKHR, alloc u64, out *u64) i32
-extern "vkDestroySwapchainKHR" func DestroySwapchainKHR(dev u64, sc u64, alloc u64)
-extern "vkGetSwapchainImagesKHR" func GetSwapchainImagesKHR(dev u64, sc u64, pCount *u32, pImgs *u64) i32
-extern "vkCreateImageView" func CreateImageView(dev u64, info const *ImageViewCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyImageView" func DestroyImageView(dev u64, iv u64, alloc u64)
-extern "vkCreateRenderPass" func CreateRenderPass(dev u64, info const *RenderPassCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyRenderPass" func DestroyRenderPass(dev u64, rp u64, alloc u64)
-extern "vkCreateFramebuffer" func CreateFramebuffer(dev u64, info const *FramebufferCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyFramebuffer" func DestroyFramebuffer(dev u64, fb u64, alloc u64)
-extern "vkCreateShaderModule" func CreateShaderModule(dev u64, info const *ShaderModuleCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyShaderModule" func DestroyShaderModule(dev u64, sm u64, alloc u64)
-extern "vkCreatePipelineLayout" func CreatePipelineLayout(dev u64, info const *PipelineLayoutCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyPipelineLayout" func DestroyPipelineLayout(dev u64, pl u64, alloc u64)
-extern "vkCreateGraphicsPipelines" func CreateGraphicsPipelines(dev u64, cache u64, count u32, info const *GraphicsPipelineCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyPipeline" func DestroyPipeline(dev u64, pipe u64, alloc u64)
-extern "vkCreateCommandPool" func CreateCommandPool(dev u64, info const *CommandPoolCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyCommandPool" func DestroyCommandPool(dev u64, cp u64, alloc u64)
-extern "vkAllocateCommandBuffers" func AllocateCommandBuffers(dev u64, info const *CommandBufferAllocateInfo, out *u64) i32
-extern "vkResetCommandBuffer" func ResetCommandBuffer(cmd u64, flags u32) i32
-extern "vkBeginCommandBuffer" func BeginCommandBuffer(cmd u64, info const *CommandBufferBeginInfo) i32
-extern "vkEndCommandBuffer" func EndCommandBuffer(cmd u64) i32
-extern "vkCmdBeginRenderPass" func CmdBeginRenderPass(cmd u64, info const *RenderPassBeginInfo, contents u32)
-extern "vkCmdEndRenderPass" func CmdEndRenderPass(cmd u64)
-extern "vkCmdBindPipeline" func CmdBindPipeline(cmd u64, bindPoint u32, pipe u64)
-extern "vkCmdSetViewport" func CmdSetViewport(cmd u64, first u32, count u32, pVp const *Viewport)
-extern "vkCmdSetScissor" func CmdSetScissor(cmd u64, first u32, count u32, pSc const *Rect2D)
-extern "vkCmdPushConstants" func CmdPushConstants(cmd u64, layout u64, stageFlags u32, offset u32, size u32, pValues u64)
-extern "vkCmdDraw" func CmdDraw(cmd u64, vtxCount u32, instCount u32, firstVtx u32, firstInst u32)
-extern "vkCreateSemaphore" func CreateSemaphore(dev u64, info const *SemaphoreCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroySemaphore" func DestroySemaphore(dev u64, sem u64, alloc u64)
-extern "vkCreateFence" func CreateFence(dev u64, info const *FenceCreateInfo, alloc u64, out *u64) i32
-extern "vkDestroyFence" func DestroyFence(dev u64, f u64, alloc u64)
-extern "vkWaitForFences" func WaitForFences(dev u64, count u32, pFences const *u64, waitAll u32, timeout u64) i32
-extern "vkResetFences" func ResetFences(dev u64, count u32, pFences const *u64) i32
-extern "vkAcquireNextImageKHR" func AcquireNextImageKHR(dev u64, sc u64, timeout u64, sem u64, fence u64, pIdx *u32) i32
-extern "vkQueueSubmit" func QueueSubmit(q u64, count u32, pSub const *SubmitInfo, fence u64) i32
-extern "vkQueuePresentKHR" func QueuePresentKHR(q u64, pPres const *PresentInfoKHR) i32
+extern "vkCreateInstance" func CreateInstance(info const *InstanceCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyInstance" func DestroyInstance(inst u64, alloc u64) with FFI
+extern "vkEnumeratePhysicalDevices" func EnumeratePhysicalDevices(inst u64, pCount *u32, pDevs *u64) i32 with FFI
+extern "vkGetPhysicalDeviceQueueFamilyProperties" func GetPhysicalDeviceQueueFamilyProperties(phys u64, pCount *u32, pProps *QueueFamilyProperties) with FFI
+extern "vkGetPhysicalDeviceSurfaceSupportKHR" func GetPhysicalDeviceSurfaceSupportKHR(phys u64, qFam u32, surface u64, pSup *u32) i32 with FFI
+extern "vkGetPhysicalDeviceSurfaceCapabilitiesKHR" func GetPhysicalDeviceSurfaceCapabilitiesKHR(phys u64, surface u64, pCaps *SurfaceCapabilitiesKHR) i32 with FFI
+extern "vkGetPhysicalDeviceSurfaceFormatsKHR" func GetPhysicalDeviceSurfaceFormatsKHR(phys u64, surface u64, pCount *u32, pFmts *SurfaceFormatKHR) i32 with FFI
+extern "vkCreateDevice" func CreateDevice(phys u64, info const *DeviceCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyDevice" func DestroyDevice(dev u64, alloc u64) with FFI
+extern "vkDeviceWaitIdle" func DeviceWaitIdle(dev u64) i32 with FFI
+extern "vkGetDeviceQueue" func GetDeviceQueue(dev u64, qFam u32, qIdx u32, out *u64) with FFI
+extern "vkCreateSwapchainKHR" func CreateSwapchainKHR(dev u64, info const *SwapchainCreateInfoKHR, alloc u64, out *u64) i32 with FFI
+extern "vkDestroySwapchainKHR" func DestroySwapchainKHR(dev u64, sc u64, alloc u64) with FFI
+extern "vkGetSwapchainImagesKHR" func GetSwapchainImagesKHR(dev u64, sc u64, pCount *u32, pImgs *u64) i32 with FFI
+extern "vkCreateImageView" func CreateImageView(dev u64, info const *ImageViewCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyImageView" func DestroyImageView(dev u64, iv u64, alloc u64) with FFI
+extern "vkCreateRenderPass" func CreateRenderPass(dev u64, info const *RenderPassCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyRenderPass" func DestroyRenderPass(dev u64, rp u64, alloc u64) with FFI
+extern "vkCreateFramebuffer" func CreateFramebuffer(dev u64, info const *FramebufferCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyFramebuffer" func DestroyFramebuffer(dev u64, fb u64, alloc u64) with FFI
+extern "vkCreateShaderModule" func CreateShaderModule(dev u64, info const *ShaderModuleCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyShaderModule" func DestroyShaderModule(dev u64, sm u64, alloc u64) with FFI
+extern "vkCreatePipelineLayout" func CreatePipelineLayout(dev u64, info const *PipelineLayoutCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyPipelineLayout" func DestroyPipelineLayout(dev u64, pl u64, alloc u64) with FFI
+extern "vkCreateGraphicsPipelines" func CreateGraphicsPipelines(dev u64, cache u64, count u32, info const *GraphicsPipelineCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyPipeline" func DestroyPipeline(dev u64, pipe u64, alloc u64) with FFI
+extern "vkCreateCommandPool" func CreateCommandPool(dev u64, info const *CommandPoolCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyCommandPool" func DestroyCommandPool(dev u64, cp u64, alloc u64) with FFI
+extern "vkAllocateCommandBuffers" func AllocateCommandBuffers(dev u64, info const *CommandBufferAllocateInfo, out *u64) i32 with FFI
+extern "vkResetCommandBuffer" func ResetCommandBuffer(cmd u64, flags u32) i32 with FFI
+extern "vkBeginCommandBuffer" func BeginCommandBuffer(cmd u64, info const *CommandBufferBeginInfo) i32 with FFI
+extern "vkEndCommandBuffer" func EndCommandBuffer(cmd u64) i32 with FFI
+extern "vkCmdBeginRenderPass" func CmdBeginRenderPass(cmd u64, info const *RenderPassBeginInfo, contents u32) with FFI
+extern "vkCmdEndRenderPass" func CmdEndRenderPass(cmd u64) with FFI
+extern "vkCmdBindPipeline" func CmdBindPipeline(cmd u64, bindPoint u32, pipe u64) with FFI
+extern "vkCmdSetViewport" func CmdSetViewport(cmd u64, first u32, count u32, pVp const *Viewport) with FFI
+extern "vkCmdSetScissor" func CmdSetScissor(cmd u64, first u32, count u32, pSc const *Rect2D) with FFI
+extern "vkCmdPushConstants" func CmdPushConstants(cmd u64, layout u64, stageFlags u32, offset u32, size u32, pValues u64) with FFI
+extern "vkCmdDraw" func CmdDraw(cmd u64, vtxCount u32, instCount u32, firstVtx u32, firstInst u32) with FFI
+extern "vkCreateSemaphore" func CreateSemaphore(dev u64, info const *SemaphoreCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroySemaphore" func DestroySemaphore(dev u64, sem u64, alloc u64) with FFI
+extern "vkCreateFence" func CreateFence(dev u64, info const *FenceCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyFence" func DestroyFence(dev u64, f u64, alloc u64) with FFI
+extern "vkWaitForFences" func WaitForFences(dev u64, count u32, pFences const *u64, waitAll u32, timeout u64) i32 with FFI
+extern "vkResetFences" func ResetFences(dev u64, count u32, pFences const *u64) i32 with FFI
+extern "vkAcquireNextImageKHR" func AcquireNextImageKHR(dev u64, sc u64, timeout u64, sem u64, fence u64, pIdx *u32) i32 with FFI
+extern "vkQueueSubmit" func QueueSubmit(q u64, count u32, pSub const *SubmitInfo, fence u64) i32 with FFI
+extern "vkQueuePresentKHR" func QueuePresentKHR(q u64, pPres const *PresentInfoKHR) i32 with FFI
