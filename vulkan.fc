@@ -135,7 +135,7 @@ type InstanceCreateInfo struct {
 	SType                   u32
 	PNext                   u64
 	Flags                   u32
-	PApplicationInfo        u64
+	PApplicationInfo        const *ApplicationInfo
 	EnabledLayerCount       u32
 	PpEnabledLayerNames     u64
 	EnabledExtensionCount   u32
@@ -155,7 +155,7 @@ type DeviceQueueCreateInfo struct {
 	Flags            u32
 	QueueFamilyIndex u32
 	QueueCount       u32
-	PQueuePriorities u64
+	PQueuePriorities const *f32
 }
 
 type DeviceCreateInfo struct {
@@ -163,7 +163,7 @@ type DeviceCreateInfo struct {
 	PNext                   u64
 	Flags                   u32
 	QueueCreateInfoCount    u32
-	PQueueCreateInfos       u64
+	PQueueCreateInfos       const *DeviceQueueCreateInfo
 	EnabledLayerCount       u32
 	PpEnabledLayerNames     u64
 	EnabledExtensionCount   u32
@@ -255,7 +255,7 @@ type SubpassDescription struct {
 	InputAttachmentCount    u32
 	PInputAttachments       u64
 	ColorAttachmentCount    u32
-	PColorAttachments       u64
+	PColorAttachments       const *AttachmentReference
 	PResolveAttachments     u64
 	PDepthStencilAttachment u64
 	PreserveAttachmentCount u32
@@ -277,11 +277,11 @@ type RenderPassCreateInfo struct {
 	PNext           u64
 	Flags           u32
 	AttachmentCount u32
-	PAttachments    u64
+	PAttachments    const *AttachmentDescription
 	SubpassCount    u32
-	PSubpasses      u64
+	PSubpasses      const *SubpassDescription
 	DependencyCount u32
-	PDependencies   u64
+	PDependencies   const *SubpassDependency
 }
 
 type FramebufferCreateInfo struct {
@@ -290,7 +290,7 @@ type FramebufferCreateInfo struct {
 	Flags           u32
 	RenderPass      u64
 	AttachmentCount u32
-	PAttachments    u64
+	PAttachments    const *u64
 	Width           u32
 	Height          u32
 	Layers          u32
@@ -404,7 +404,7 @@ type PipelineColorBlendStateCreateInfo struct {
 	LogicOpEnable   u32
 	LogicOp         u32
 	AttachmentCount u32
-	PAttachments    u64
+	PAttachments    const *PipelineColorBlendAttachmentState
 	BlendConstants  [4]f32
 }
 
@@ -413,7 +413,7 @@ type PipelineDynamicStateCreateInfo struct {
 	PNext             u64
 	Flags             u32
 	DynamicStateCount u32
-	PDynamicStates    u64
+	PDynamicStates    const *u32
 }
 
 type PushConstantRange struct {
@@ -429,7 +429,7 @@ type PipelineLayoutCreateInfo struct {
 	SetLayoutCount         u32
 	PSetLayouts            u64
 	PushConstantRangeCount u32
-	PPushConstantRanges    u64
+	PPushConstantRanges    const *PushConstantRange
 }
 
 type GraphicsPipelineCreateInfo struct {
@@ -437,16 +437,16 @@ type GraphicsPipelineCreateInfo struct {
 	PNext               u64
 	Flags               u32
 	StageCount          u32
-	PStages             u64
-	PVertexInputState   u64
-	PInputAssemblyState u64
+	PStages             const *PipelineShaderStageCreateInfo
+	PVertexInputState   const *PipelineVertexInputStateCreateInfo
+	PInputAssemblyState const *PipelineInputAssemblyStateCreateInfo
 	PTessellationState  u64
-	PViewportState      u64
-	PRasterizationState u64
-	PMultisampleState   u64
+	PViewportState      const *PipelineViewportStateCreateInfo
+	PRasterizationState const *PipelineRasterizationStateCreateInfo
+	PMultisampleState   const *PipelineMultisampleStateCreateInfo
 	PDepthStencilState  u64
-	PColorBlendState    u64
-	PDynamicState       u64
+	PColorBlendState    const *PipelineColorBlendStateCreateInfo
+	PDynamicState       const *PipelineDynamicStateCreateInfo
 	Layout              u64
 	RenderPass          u64
 	Subpass             u32
@@ -483,7 +483,7 @@ type RenderPassBeginInfo struct {
 	Framebuffer     u64
 	RenderArea      Rect2D
 	ClearValueCount u32
-	PClearValues    u64
+	PClearValues    const *f32
 }
 
 type SemaphoreCreateInfo struct {
@@ -502,22 +502,22 @@ type SubmitInfo struct {
 	SType                u32
 	PNext                u64
 	WaitSemaphoreCount   u32
-	PWaitSemaphores      u64
-	PWaitDstStageMask    u64
+	PWaitSemaphores      const *u64
+	PWaitDstStageMask    const *u32
 	CommandBufferCount   u32
-	PCommandBuffers      u64
+	PCommandBuffers      const *u64
 	SignalSemaphoreCount u32
-	PSignalSemaphores    u64
+	PSignalSemaphores    const *u64
 }
 
 type PresentInfoKHR struct {
 	SType              u32
 	PNext              u64
 	WaitSemaphoreCount u32
-	PWaitSemaphores    u64
+	PWaitSemaphores    const *u64
 	SwapchainCount     u32
-	PSwapchains        u64
-	PImageIndices      u64
+	PSwapchains        const *u64
+	PImageIndices      const *u32
 	PResults           u64
 }
 
