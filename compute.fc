@@ -1,0 +1,685 @@
+// Headless Vulkan 1.0 Compute Engine & `std/gpu/compute.Compute` ZLayer.
+//
+// Zero windowing dependencies, zero GC, zero `unsafe`:
+//   - Creates a headless VkInstance + compute-capable VkDevice + VkQueue
+//   - Manages persistently-mapped host-coherent storage buffers & compute pipelines
+//   - Implements `std/gpu/compute.Compute` via `vulkan.WithCompute(...)`
+package vulkan with FFI
+
+import (
+	"std/gpu/compute"
+)
+
+const (
+	MaxComputeBuffers   usize = 32
+	MaxComputePipelines usize = 32
+	MaxComputeBindings  usize = 12
+	MaxBatchDispatches  u32   = 64
+)
+
+type vkBufSlot struct {
+	active bool
+	pooled bool
+	buf    u64
+	mem    u64
+	mapped u64
+	size   u64
+}
+
+type vkPipeSlot struct {
+	active      bool
+	setLayout   u64
+	pipeLayout  u64
+	pipeline    u64
+	hash        u64
+	spirvLen    u32
+	workgroupX  u32
+	numBindings u32
+	pushBytes   u32
+}
+
+// ComputeDevice holds a headless Vulkan compute device, batched command buffer,
+// fence, transient descriptor pool, and cached buffer/pipeline tables (zero GC).
+type ComputeDevice struct {
+	instance        u64
+	physDevice      u64
+	device          u64
+	queue           u64
+	queueFam        u32
+	cmdPool         u64
+	cmdBuf          u64
+	fence           u64
+	descPool        u64
+	memProps        PhysicalDeviceMemoryProperties
+	bufs            [MaxComputeBuffers]vkBufSlot
+	pipes           [MaxComputePipelines]vkPipeSlot
+	batchOpen       bool
+	batchDispatches u32
+	DispatchCount   u32
+	SubmitCount     u32
+}
+
+func fnv1aSpirvHash(data const []byte) u64 {
+	var h u64 = 14695981039346656037
+	for i := usize(0); i < len(data); i++ {
+		h = (h ^ u64(data[i])) * 1099511628211
+	}
+	return h
+}
+
+func (d *ComputeDevice) findMemoryType(typeBits u32, props u32) (u32, bool) {
+	for i := u32(0); i < d.memProps.MemoryTypeCount && i < 32; i++ {
+		if (typeBits&(u32(1)<<i)) != 0 && (d.memProps.MemoryTypes[usize(i)].PropertyFlags&props) == props {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// OpenCompute initializes a headless Vulkan compute device (no display/window needed).
+func OpenCompute() (ComputeDevice, bool) with FFI {
+	var d ComputeDevice
+	appInfo := ApplicationInfo{
+		SType:      VK_STRUCTURE_TYPE_APP_INFO,
+		ApiVersion: VK_API_VERSION_1_0,
+	}
+	instCI := InstanceCreateInfo{
+		SType:            VK_STRUCTURE_TYPE_INST_CI,
+		PApplicationInfo: &appInfo,
+	}
+	if CreateInstance(&instCI, 0, &d.instance) != VK_SUCCESS {
+		return d, false
+	}
+
+	var devCount u32 = 8
+	var devs [8]u64
+	if EnumeratePhysicalDevices(d.instance, &devCount, &devs[0]) != VK_SUCCESS || devCount == 0 {
+		DestroyInstance(d.instance, 0)
+		d.instance = 0
+		return d, false
+	}
+
+	foundDev := false
+	for di := u32(0); di < devCount && di < 8; di++ {
+		var qCount u32 = 16
+		var qProps [16]QueueFamilyProperties
+		GetPhysicalDeviceQueueFamilyProperties(devs[usize(di)], &qCount, &qProps[0])
+		for qi := u32(0); qi < qCount && qi < 16; qi++ {
+			if (qProps[usize(qi)].QueueFlags & VK_QUEUE_COMPUTE_BIT) != 0 {
+				d.physDevice = devs[usize(di)]
+				d.queueFam = qi
+				foundDev = true
+				break
+			}
+		}
+		if foundDev {
+			break
+		}
+	}
+	if !foundDev {
+		DestroyInstance(d.instance, 0)
+		d.instance = 0
+		return d, false
+	}
+
+	GetPhysicalDeviceMemoryProperties(d.physDevice, &d.memProps)
+
+	var prio f32 = f32(1.0)
+	qCI := DeviceQueueCreateInfo{
+		SType:            VK_STRUCTURE_TYPE_DEV_Q_CI,
+		QueueFamilyIndex: d.queueFam,
+		QueueCount:       1,
+		PQueuePriorities: &prio,
+	}
+	devCI := DeviceCreateInfo{
+		SType:                VK_STRUCTURE_TYPE_DEV_CI,
+		QueueCreateInfoCount: 1,
+		PQueueCreateInfos:    &qCI,
+	}
+	if CreateDevice(d.physDevice, &devCI, 0, &d.device) != VK_SUCCESS {
+		DestroyInstance(d.instance, 0)
+		d.instance = 0
+		return d, false
+	}
+	GetDeviceQueue(d.device, d.queueFam, 0, &d.queue)
+
+	cpCI := CommandPoolCreateInfo{
+		SType:            VK_STRUCTURE_TYPE_CMD_POOL_CI,
+		Flags:            VK_CMD_POOL_RESET_BIT,
+		QueueFamilyIndex: d.queueFam,
+	}
+	if CreateCommandPool(d.device, &cpCI, 0, &d.cmdPool) != VK_SUCCESS {
+		d.Close()
+		return d, false
+	}
+	cbAI := CommandBufferAllocateInfo{
+		SType:              VK_STRUCTURE_TYPE_CMD_ALLOC,
+		CommandPool:        d.cmdPool,
+		Level:              VK_CMD_BUF_LEVEL_PRIMARY,
+		CommandBufferCount: 1,
+	}
+	if AllocateCommandBuffers(d.device, &cbAI, &d.cmdBuf) != VK_SUCCESS {
+		d.Close()
+		return d, false
+	}
+	fCI := FenceCreateInfo{SType: VK_STRUCTURE_TYPE_FENCE_CI}
+	if CreateFence(d.device, &fCI, 0, &d.fence) != VK_SUCCESS {
+		d.Close()
+		return d, false
+	}
+	poolSz := DescriptorPoolSize{
+		Type:            VK_DESC_TYPE_STORAGE_BUFFER,
+		DescriptorCount: MaxBatchDispatches * u32(MaxComputeBindings),
+	}
+	dpCI := DescriptorPoolCreateInfo{
+		SType:         VK_STRUCTURE_TYPE_DESC_POOL_CI,
+		Flags:         0,
+		MaxSets:       MaxBatchDispatches,
+		PoolSizeCount: 1,
+		PPoolSizes:    &poolSz,
+	}
+	if CreateDescriptorPool(d.device, &dpCI, 0, &d.descPool) != VK_SUCCESS {
+		d.Close()
+		return d, false
+	}
+	return d, true
+}
+
+func (d *ComputeDevice) Close() with FFI {
+	if d.device != 0 {
+		_ = DeviceWaitIdle(d.device)
+		for i := usize(0); i < MaxComputePipelines; i++ {
+			if d.pipes[i].active {
+				d.destroyPipelineSlot(i)
+			}
+		}
+		for i := usize(0); i < MaxComputeBuffers; i++ {
+			if d.bufs[i].active || d.bufs[i].pooled {
+				d.freeBufferSlot(i)
+			}
+		}
+		if d.descPool != 0 {
+			DestroyDescriptorPool(d.device, d.descPool, 0)
+			d.descPool = 0
+		}
+		if d.fence != 0 {
+			DestroyFence(d.device, d.fence, 0)
+			d.fence = 0
+		}
+		if d.cmdPool != 0 {
+			DestroyCommandPool(d.device, d.cmdPool, 0)
+			d.cmdPool = 0
+		}
+		DestroyDevice(d.device, 0)
+		d.device = 0
+	}
+	if d.instance != 0 {
+		DestroyInstance(d.instance, 0)
+		d.instance = 0
+	}
+}
+
+func (d *ComputeDevice) freeBufferSlot(i usize) with FFI {
+	b := d.bufs[i]
+	if !b.active && !b.pooled {
+		return
+	}
+	if b.mapped != 0 {
+		UnmapMemory(d.device, b.mem)
+	}
+	if b.buf != 0 {
+		DestroyBuffer(d.device, b.buf, 0)
+	}
+	if b.mem != 0 {
+		FreeMemory(d.device, b.mem, 0)
+	}
+	d.bufs[i] = vkBufSlot{}
+}
+
+func (d *ComputeDevice) destroyBufferSlot(i usize) with FFI {
+	if !d.bufs[i].active {
+		return
+	}
+	// Keep allocated Vulkan BO in device pool for zero-ioctl reuse on subsequent solves!
+	d.bufs[i].active = false
+	d.bufs[i].pooled = true
+}
+
+func (d *ComputeDevice) destroyPipelineSlot(i usize) with FFI {
+	p := d.pipes[i]
+	if !p.active {
+		return
+	}
+	if p.pipeline != 0 {
+		DestroyPipeline(d.device, p.pipeline, 0)
+	}
+	if p.pipeLayout != 0 {
+		DestroyPipelineLayout(d.device, p.pipeLayout, 0)
+	}
+	if p.setLayout != 0 {
+		DestroyDescriptorSetLayout(d.device, p.setLayout, 0)
+	}
+	d.pipes[i] = vkPipeSlot{}
+}
+
+func (d *ComputeDevice) createBuffer(byteSize u64) compute.BufferHandle with FFI {
+	sz := byteSize
+	if sz < 4 {
+		sz = 4
+	}
+	// Fast path: reuse a pooled BO of exact matching size (zero vkAllocateMemory / GEM overhead!)
+	for i := usize(0); i < MaxComputeBuffers; i++ {
+		if !d.bufs[i].active && d.bufs[i].pooled && d.bufs[i].size == sz {
+			d.bufs[i].active = true
+			d.bufs[i].pooled = false
+			_ = cMemsetDev(d.bufs[i].mapped, 0, sz)
+			return compute.BufferHandle{ID: u32(i + 1), ByteSize: sz}
+		}
+	}
+	slot := MaxComputeBuffers
+	for i := usize(0); i < MaxComputeBuffers; i++ {
+		if !d.bufs[i].active && !d.bufs[i].pooled {
+			slot = i
+			break
+		}
+	}
+	if slot >= MaxComputeBuffers {
+		for i := usize(0); i < MaxComputeBuffers; i++ {
+			if !d.bufs[i].active && d.bufs[i].pooled {
+				d.freeBufferSlot(i)
+				slot = i
+				break
+			}
+		}
+	}
+	if slot >= MaxComputeBuffers {
+		return compute.BufferHandle{}
+	}
+	bCI := BufferCreateInfo{
+		SType:       VK_STRUCTURE_TYPE_BUFFER_CI,
+		Size:        sz,
+		Usage:       VK_BUFFER_USAGE_STORAGE_BIT | VK_BUFFER_USAGE_TRANSFER_SRC | VK_BUFFER_USAGE_TRANSFER_DST,
+		SharingMode: VK_SHARING_MODE_EXCLUSIVE,
+	}
+	var buf u64 = 0
+	if CreateBuffer(d.device, &bCI, 0, &buf) != VK_SUCCESS {
+		return compute.BufferHandle{}
+	}
+	var req MemoryRequirements
+	GetBufferMemoryRequirements(d.device, buf, &req)
+	// Prefer DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT (ReBAR / unified VRAM) for zero-copy GPU speed!
+	memIdx, ok := d.findMemoryType(req.MemoryTypeBits, VK_MEM_PROP_DEVICE_LOCAL|VK_MEM_PROP_HOST_VISIBLE|VK_MEM_PROP_HOST_COHERENT)
+	if !ok {
+		memIdx, ok = d.findMemoryType(req.MemoryTypeBits, VK_MEM_PROP_HOST_VISIBLE|VK_MEM_PROP_HOST_COHERENT)
+	}
+	if !ok {
+		DestroyBuffer(d.device, buf, 0)
+		return compute.BufferHandle{}
+	}
+	mAI := MemoryAllocateInfo{
+		SType:           VK_STRUCTURE_TYPE_MEM_ALLOC,
+		AllocationSize:  req.Size,
+		MemoryTypeIndex: memIdx,
+	}
+	var mem u64 = 0
+	if AllocateMemory(d.device, &mAI, 0, &mem) != VK_SUCCESS {
+		DestroyBuffer(d.device, buf, 0)
+		return compute.BufferHandle{}
+	}
+	if BindBufferMemory(d.device, buf, mem, 0) != VK_SUCCESS {
+		FreeMemory(d.device, mem, 0)
+		DestroyBuffer(d.device, buf, 0)
+		return compute.BufferHandle{}
+	}
+	var mapped u64 = 0
+	if MapMemory(d.device, mem, 0, sz, 0, &mapped) != VK_SUCCESS {
+		FreeMemory(d.device, mem, 0)
+		DestroyBuffer(d.device, buf, 0)
+		return compute.BufferHandle{}
+	}
+	_ = cMemsetDev(mapped, 0, sz)
+	d.bufs[slot] = vkBufSlot{active: true, buf: buf, mem: mem, mapped: mapped, size: sz}
+	return compute.BufferHandle{ID: u32(slot + 1), ByteSize: sz}
+}
+
+func (d *ComputeDevice) createPipeline(spec compute.KernelSpec) compute.PipelineHandle with FFI {
+	if len(spec.Spirv) == 0 || usize(spec.NumBindings) > MaxComputeBindings {
+		return compute.PipelineHandle{}
+	}
+	wg := spec.WorkgroupX
+	if wg == 0 {
+		wg = 64
+	}
+	h := fnv1aSpirvHash(spec.Spirv)
+	slen := u32(len(spec.Spirv))
+	// Fast path: return cached compiled VkPipeline on SPIR-V hash + layout match (0ms!)
+	for i := usize(0); i < MaxComputePipelines; i++ {
+		p := d.pipes[i]
+		if p.active && p.hash == h && p.spirvLen == slen && p.numBindings == spec.NumBindings && p.pushBytes == spec.PushBytes && p.workgroupX == wg {
+			return compute.PipelineHandle{
+				ID:          u32(i + 1),
+				WorkgroupX:  wg,
+				NumBindings: spec.NumBindings,
+				PushBytes:   spec.PushBytes,
+			}
+		}
+	}
+	slot := MaxComputePipelines
+	for i := usize(0); i < MaxComputePipelines; i++ {
+		if !d.pipes[i].active {
+			slot = i
+			break
+		}
+	}
+	if slot >= MaxComputePipelines {
+		return compute.PipelineHandle{}
+	}
+
+	var binds [MaxComputeBindings]DescriptorSetLayoutBinding
+	for i := u32(0); i < spec.NumBindings; i++ {
+		binds[usize(i)] = DescriptorSetLayoutBinding{
+			Binding:         i,
+			DescriptorType:  VK_DESC_TYPE_STORAGE_BUFFER,
+			DescriptorCount: 1,
+			StageFlags:      VK_SHADER_STAGE_COMPUTE_BIT,
+		}
+	}
+	dslCI := DescriptorSetLayoutCreateInfo{
+		SType:        VK_STRUCTURE_TYPE_DESC_LAY_CI,
+		BindingCount: spec.NumBindings,
+		PBindings:    &binds[0],
+	}
+	var setLayout u64 = 0
+	if CreateDescriptorSetLayout(d.device, &dslCI, 0, &setLayout) != VK_SUCCESS {
+		return compute.PipelineHandle{}
+	}
+
+	var pcRange PushConstantRange
+	var pcCount u32 = 0
+	if spec.PushBytes > 0 {
+		pcRange = PushConstantRange{
+			StageFlags: VK_SHADER_STAGE_COMPUTE_BIT,
+			Offset:     0,
+			Size:       spec.PushBytes,
+		}
+		pcCount = 1
+	}
+	plCI := ComputePipelineLayoutCreateInfo{
+		SType:                  VK_STRUCTURE_TYPE_PIPE_LAY_CI,
+		SetLayoutCount:         1,
+		PSetLayouts:            &setLayout,
+		PushConstantRangeCount: pcCount,
+		PPushConstantRanges:    &pcRange,
+	}
+	var pipeLayout u64 = 0
+	if CreateComputePipelineLayout(d.device, &plCI, 0, &pipeLayout) != VK_SUCCESS {
+		DestroyDescriptorSetLayout(d.device, setLayout, 0)
+		return compute.PipelineHandle{}
+	}
+
+	smCI := ComputeShaderModuleCreateInfo{
+		SType:    VK_STRUCTURE_TYPE_SHADER_CI,
+		CodeSize: len(spec.Spirv),
+		PCode:    &spec.Spirv[0],
+	}
+	var mod u64 = 0
+	if CreateComputeShaderModule(d.device, &smCI, 0, &mod) != VK_SUCCESS {
+		DestroyPipelineLayout(d.device, pipeLayout, 0)
+		DestroyDescriptorSetLayout(d.device, setLayout, 0)
+		return compute.PipelineHandle{}
+	}
+
+	cpCI := ComputePipelineCreateInfo{
+		SType: VK_STRUCTURE_TYPE_COMP_PIPE_CI,
+		Stage: PipelineShaderStageCreateInfo{
+			SType:  VK_STRUCTURE_TYPE_STAGE_CI,
+			Stage:  VK_SHADER_STAGE_COMPUTE_BIT,
+			Module: mod,
+			PName:  cstr("main"),
+		},
+		Layout:            pipeLayout,
+		BasePipelineIndex: -1,
+	}
+	var pipe u64 = 0
+	rc := CreateComputePipelines(d.device, 0, 1, &cpCI, 0, &pipe)
+	DestroyShaderModule(d.device, mod, 0)
+	if rc != VK_SUCCESS {
+		DestroyPipelineLayout(d.device, pipeLayout, 0)
+		DestroyDescriptorSetLayout(d.device, setLayout, 0)
+		return compute.PipelineHandle{}
+	}
+
+	d.pipes[slot] = vkPipeSlot{
+		active:      true,
+		setLayout:   setLayout,
+		pipeLayout:  pipeLayout,
+		pipeline:    pipe,
+		hash:        h,
+		spirvLen:    slen,
+		workgroupX:  wg,
+		numBindings: spec.NumBindings,
+		pushBytes:   spec.PushBytes,
+	}
+	return compute.PipelineHandle{
+		ID:          u32(slot + 1),
+		WorkgroupX:  wg,
+		NumBindings: spec.NumBindings,
+		PushBytes:   spec.PushBytes,
+	}
+}
+
+func (d *ComputeDevice) flushBatch() bool with FFI {
+	if !d.batchOpen {
+		return true
+	}
+	d.batchOpen = false
+	d.batchDispatches = 0
+	if EndCommandBuffer(d.cmdBuf) != VK_SUCCESS {
+		return false
+	}
+	_ = ResetFences(d.device, 1, &d.fence)
+	sub := SubmitInfo{
+		SType:              VK_STRUCTURE_TYPE_SUBMIT_INFO,
+		CommandBufferCount: 1,
+		PCommandBuffers:    &d.cmdBuf,
+	}
+	if QueueSubmit(d.queue, 1, &sub, d.fence) != VK_SUCCESS {
+		return false
+	}
+	if WaitForFences(d.device, 1, &d.fence, 1, VK_WHOLE_SIZE) != VK_SUCCESS {
+		return false
+	}
+	d.SubmitCount++
+	return true
+}
+
+func (d *ComputeDevice) dispatch(
+	pipe compute.PipelineHandle,
+	bindings const []compute.BufferHandle,
+	pushU32 const []u32,
+	gx u32,
+	gy u32,
+	gz u32,
+) bool with FFI {
+	if pipe.ID == 0 || usize(pipe.ID-1) >= MaxComputePipelines {
+		return false
+	}
+	ps := d.pipes[usize(pipe.ID-1)]
+	if !ps.active || len(bindings) < usize(ps.numBindings) || usize(ps.numBindings) > MaxComputeBindings {
+		return false
+	}
+
+	if d.batchOpen && d.batchDispatches >= MaxBatchDispatches {
+		if !d.flushBatch() {
+			return false
+		}
+	}
+	if !d.batchOpen {
+		_ = ResetDescriptorPool(d.device, d.descPool, 0)
+		_ = ResetCommandBuffer(d.cmdBuf, 0)
+		bi := CommandBufferBeginInfo{
+			SType: VK_STRUCTURE_TYPE_CMD_BEGIN,
+			Flags: VK_CMD_BUF_ONE_TIME_SUBMIT,
+		}
+		if BeginCommandBuffer(d.cmdBuf, &bi) != VK_SUCCESS {
+			return false
+		}
+		d.batchOpen = true
+		d.batchDispatches = 0
+	} else {
+		// Insert compute-to-compute memory barrier between consecutive batched dispatches
+		bar := MemoryBarrier{
+			SType:         VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+			SrcAccessMask: VK_ACCESS_SHADER_WRITE_BIT,
+			DstAccessMask: VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+		}
+		CmdPipelineBarrier(
+			d.cmdBuf,
+			VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+			VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+			0, 1, &bar, 0, 0, 0, 0,
+		)
+	}
+
+	var setLay u64 = ps.setLayout
+	dsAI := DescriptorSetAllocateInfo{
+		SType:              VK_STRUCTURE_TYPE_DESC_ALLOC,
+		DescriptorPool:     d.descPool,
+		DescriptorSetCount: 1,
+		PSetLayouts:        &setLay,
+	}
+	var descSet u64 = 0
+	if AllocateDescriptorSets(d.device, &dsAI, &descSet) != VK_SUCCESS {
+		return false
+	}
+
+	var bufInfos [MaxComputeBindings]DescriptorBufferInfo
+	var writes [MaxComputeBindings]WriteDescriptorSet
+	for i := u32(0); i < ps.numBindings; i++ {
+		bh := bindings[usize(i)]
+		if bh.ID == 0 || usize(bh.ID-1) >= MaxComputeBuffers || !d.bufs[usize(bh.ID-1)].active {
+			return false
+		}
+		bs := d.bufs[usize(bh.ID-1)]
+		bufInfos[usize(i)] = DescriptorBufferInfo{Buffer: bs.buf, Offset: 0, Range: bs.size}
+		writes[usize(i)] = WriteDescriptorSet{
+			SType:           VK_STRUCTURE_TYPE_WRITE_DESC,
+			DstSet:          descSet,
+			DstBinding:      i,
+			DescriptorCount: 1,
+			DescriptorType:  VK_DESC_TYPE_STORAGE_BUFFER,
+			PBufferInfo:     &bufInfos[usize(i)],
+		}
+	}
+	if ps.numBindings > 0 {
+		UpdateDescriptorSets(d.device, ps.numBindings, &writes[0], 0, 0)
+	}
+
+	CmdBindPipeline(d.cmdBuf, VK_PIPELINE_BIND_COMPUTE, ps.pipeline)
+	CmdBindDescriptorSets(d.cmdBuf, VK_PIPELINE_BIND_COMPUTE, ps.pipeLayout, 0, 1, &descSet, 0, 0)
+	if ps.pushBytes > 0 && len(pushU32) > 0 {
+		CmdPushConstantsU32(d.cmdBuf, ps.pipeLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, ps.pushBytes, &pushU32[0])
+	}
+	CmdDispatch(d.cmdBuf, gx, gy, gz)
+	d.batchDispatches++
+	d.DispatchCount++
+	return true
+}
+
+// WithCompute runs `body` with `std/gpu/compute.Compute` backed by real Vulkan hardware!
+func WithCompute(dev *ComputeDevice, body func(compute.Compute) error) error with FFI {
+	var outErr error = nil
+	handle (c compute.Compute) {
+		outErr = body(c)
+	} with c {
+		CreateBuffer(byteSize) -> resume(dev.createBuffer(byteSize))
+		DestroyBuffer(buf) -> {
+			_ = dev.flushBatch()
+			if buf.ID != 0 && usize(buf.ID-1) < MaxComputeBuffers {
+				dev.destroyBufferSlot(usize(buf.ID - 1))
+			}
+			resume()
+		}
+		UploadU32(buf, src) -> {
+			_ = dev.flushBatch()
+			if buf.ID == 0 || usize(buf.ID-1) >= MaxComputeBuffers || !dev.bufs[usize(buf.ID-1)].active {
+				resume(false)
+			} else if len(src) == 0 {
+				resume(true)
+			} else {
+				nbytes := u64(len(src)) * 4
+				bs := dev.bufs[usize(buf.ID-1)]
+				if nbytes > bs.size {
+					resume(false)
+				} else {
+					_ = cMemcpyToDevU32(bs.mapped, &src[0], nbytes)
+					resume(true)
+				}
+			}
+		}
+		DownloadU32(buf, dst) -> {
+			if !dev.flushBatch() {
+				resume(false)
+			} else if buf.ID == 0 || usize(buf.ID-1) >= MaxComputeBuffers || !dev.bufs[usize(buf.ID-1)].active {
+				resume(false)
+			} else if len(dst) == 0 {
+				resume(true)
+			} else {
+				nbytes := u64(len(dst)) * 4
+				bs := dev.bufs[usize(buf.ID-1)]
+				if nbytes > bs.size {
+					resume(false)
+				} else {
+					_ = cMemcpyFromDevU32(&dst[0], bs.mapped, nbytes)
+					resume(true)
+				}
+			}
+		}
+		UploadF32(buf, src) -> {
+			_ = dev.flushBatch()
+			if buf.ID == 0 || usize(buf.ID-1) >= MaxComputeBuffers || !dev.bufs[usize(buf.ID-1)].active {
+				resume(false)
+			} else if len(src) == 0 {
+				resume(true)
+			} else {
+				nbytes := u64(len(src)) * 4
+				bs := dev.bufs[usize(buf.ID-1)]
+				if nbytes > bs.size {
+					resume(false)
+				} else {
+					_ = cMemcpyToDevF32(bs.mapped, &src[0], nbytes)
+					resume(true)
+				}
+			}
+		}
+		DownloadF32(buf, dst) -> {
+			if !dev.flushBatch() {
+				resume(false)
+			} else if buf.ID == 0 || usize(buf.ID-1) >= MaxComputeBuffers || !dev.bufs[usize(buf.ID-1)].active {
+				resume(false)
+			} else if len(dst) == 0 {
+				resume(true)
+			} else {
+				nbytes := u64(len(dst)) * 4
+				bs := dev.bufs[usize(buf.ID-1)]
+				if nbytes > bs.size {
+					resume(false)
+				} else {
+					_ = cMemcpyFromDevF32(&dst[0], bs.mapped, nbytes)
+					resume(true)
+				}
+			}
+		}
+		CreatePipeline(spec) -> resume(dev.createPipeline(spec))
+		DestroyPipeline(pipe) -> {
+			// Cached pipelines stay live on ComputeDevice until dev.Close() for 0ms reuse!
+			_ = pipe
+			resume()
+		}
+		Dispatch(pipe, bindings, pushU32, gx, gy, gz) -> {
+			resume(dev.dispatch(pipe, bindings, pushU32, gx, gy, gz))
+		}
+	}
+	_ = dev.flushBatch()
+	return outErr
+}

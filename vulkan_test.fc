@@ -1,6 +1,33 @@
 package vulkan
 
-import "std/testing"
+import (
+	"std/algebra"
+	"std/datalog/csr"
+	dlgpu "std/datalog/gpu"
+	"std/gpu"
+	"std/gpu/compute"
+	"std/testing"
+)
+
+type testAddPush struct {
+	N     u32
+	Delta u32
+}
+
+shader(compute, 64) func testVulkanAddCS(
+	gid gpu.UVec3,
+	pc testAddPush,
+	inBuf const []u32,
+	outBuf []u32,
+	changed []u32,
+) {
+	i := gid.X
+	if i >= pc.N || usize(i) >= len(inBuf) {
+		return
+	}
+	outBuf[i] = inBuf[i] + pc.Delta
+	_ = gpu.AtomicOr(changed, 0, 1)
+}
 
 func TestVulkanConstantsAndStructs(t *testing.T) {
 	t.AssertEqInt(i64(VK_SUCCESS), 0, "VK_SUCCESS == 0")
@@ -19,4 +46,165 @@ func TestVulkanConstantsAndStructs(t *testing.T) {
 		SType: VK_STRUCTURE_TYPE_INST_CI,
 	}
 	t.AssertEqUint(u64(inst.SType), u64(VK_STRUCTURE_TYPE_INST_CI), "InstanceCreateInfo SType")
+}
+
+func TestVulkanHeadlessComputeDispatch(t *testing.T) with FFI {
+	dev, ok := OpenCompute()
+	if !ok {
+		return // no Vulkan compute ICD available on this host
+	}
+	defer dev.Close()
+
+	var out [8]u32
+	var chg [1]u32
+	err := WithCompute(&dev, func(c compute.Compute) error {
+		bIn := c.CreateBuffer(32)
+		defer c.DestroyBuffer(bIn)
+		bOut := c.CreateBuffer(32)
+		defer c.DestroyBuffer(bOut)
+		bChg := c.CreateBuffer(4)
+		defer c.DestroyBuffer(bChg)
+
+		src := [8]u32{1, 2, 3, 4, 5, 6, 7, 8}
+		t.Assert(c.UploadU32(bIn, src[:]), "UploadU32 succeeds")
+
+		pipe := c.CreatePipeline(compute.KernelSpec{
+			Spirv:       spirvBytes(testVulkanAddCS),
+			WorkgroupX:  64,
+			NumBindings: 3,
+			PushBytes:   8,
+		})
+		defer c.DestroyPipeline(pipe)
+		t.Assert(pipe.IsValid(), "Vulkan compute pipeline created from FinCore SPIR-V")
+
+		binds := [3]compute.BufferHandle{bIn, bOut, bChg}
+		push := [2]u32{8, 100}
+		t.Assert(compute.Dispatch1D(c, pipe, binds[:], push[:], 8), "Vulkan compute dispatch succeeds")
+		t.Assert(c.DownloadU32(bOut, out[:]), "DownloadU32 out succeeds")
+		t.Assert(c.DownloadU32(bChg, chg[:]), "DownloadU32 changed succeeds")
+		return nil
+	})
+	t.Assert(err == nil, "WithCompute completes without error")
+	t.Assert(chg[0] == 1, "Vulkan atomicOr set changed flag == 1")
+	t.Assert(out[0] == 101 && out[3] == 104 && out[7] == 108, "Vulkan compute shader executed on real GPU/ICD!")
+}
+
+func TestVulkanStratifiedGPUDatalog(t *testing.T) with FFI {
+	dev, ok := OpenCompute()
+	if !ok {
+		return
+	}
+	defer dev.Close()
+
+	edges := [7]csr.Edge{
+		csr.Edge{Src: 0, Dst: 1, Weight: 2, Attr: f32(900.0)},
+		csr.Edge{Src: 0, Dst: 2, Weight: 1, Attr: f32(100.0)},
+		csr.Edge{Src: 1, Dst: 2, Weight: 3, Attr: f32(700.0)},
+		csr.Edge{Src: 2, Dst: 3, Weight: 1, Attr: f32(650.0)},
+		csr.Edge{Src: 1, Dst: 3, Weight: 10, Attr: f32(800.0)},
+		csr.Edge{Src: 3, Dst: 4, Weight: 2, Attr: f32(600.0)},
+		csr.Edge{Src: 3, Dst: 5, Weight: 4, Attr: f32(550.0)},
+	}
+	var outOff [7]u32
+	var outTgt [7]u32
+	var outW [7]u32
+	var outA [7]f32
+	var inOff [7]u32
+	var inSrc [7]u32
+	var inW [7]u32
+	var inA [7]f32
+	var outCur [6]u32
+	var inCur [6]u32
+
+	g := csr.BuildBiGraph(
+		6, edges[:],
+		outOff[:], outTgt[:], outW[:], outA[:],
+		inOff[:], inSrc[:], inW[:], inA[:],
+		outCur[:], inCur[:],
+	)
+	white := [6]u32{0, 0, 0, 0, 1, 0}
+	initFront := [1]u32{0}
+	seedsMP := [6]u32{0, algebra.TropicalInf32, algebra.TropicalInf32, algebra.TropicalInf32, algebra.TropicalInf32, algebra.TropicalInf32}
+	seedsCap := [6]f32{f32(1000.0), f32(0.0), f32(0.0), f32(0.0), f32(0.0), f32(0.0)}
+	seedsR := [6]u32{1, 0, 0, 0, 0, 0}
+
+	var distOut [6]u32
+	var capOut [6]f32
+	var reachOut [6]u32
+	err := WithCompute(&dev, func(c compute.Compute) error {
+		_, ok1 := dlgpu.SolveMinPlus(c, &g, seedsMP[:], white[:], initFront[:], f32(500.0), 16, distOut[:])
+		t.Assert(ok1, "Vulkan SolveMinPlus succeeded")
+		_, ok2 := dlgpu.SolveMaxMin(c, &g, g.InAttrs[:], seedsCap[:], white[:], f32(500.0), 16, capOut[:])
+		t.Assert(ok2, "Vulkan SolveMaxMin succeeded")
+		_, ok3 := dlgpu.SolveReach(c, &g, seedsR[:], white[:], initFront[:], f32(500.0), 16, reachOut[:])
+		t.Assert(ok3, "Vulkan SolveReach succeeded")
+		return nil
+	})
+	t.Assert(err == nil, "Vulkan stratified Datalog completed without error")
+	t.Assert(distOut[0] == 0 && distOut[1] == 2 && distOut[2] == 5 && distOut[3] == 6 && distOut[4] == algebra.TropicalInf32 && distOut[5] == 10, "Vulkan MinPlus32 exact match with CPU")
+	t.Assert(capOut[1] > f32(899.0) && capOut[3] > f32(799.0) && capOut[3] < f32(801.0) && capOut[4] == f32(0.0) && capOut[5] > f32(549.0), "Vulkan MaxMin32 exact match with CPU")
+	t.Assert(reachOut[0] == 1 && reachOut[1] == 1 && reachOut[2] == 1 && reachOut[3] == 1 && reachOut[4] == 0 && reachOut[5] == 1, "Vulkan Reach+AntiJoin exact match with CPU")
+}
+
+func TestVulkanAndersenBitMatrix(t *testing.T) with FFI {
+	dev, ok := OpenCompute()
+	if !ok {
+		return
+	}
+	defer dev.Close()
+
+	// 8-entity mutually-recursive Andersen Points-To + Alias + Stack-Escape graph:
+	//   alloc(0, 5), alloc(1, 6), alloc(2, 7)
+	//   assign(3, 0), store(1, 3), load(4, 1)  => pts(3)={5}, heap_pts(6)={5}, pts(4)={5}
+	//   alias(0, 3), alias(0, 4), alias(3, 4)
+	//   returned={4}, stack={5, 7} => escapes(4, 5)
+	const n u32 = 8
+	const words u32 = 1
+	var allocMat [8]u32
+	var assignMat [8]u32
+	var loadMat [8]u32
+	var storeMat [8]u32
+	var stackMask [1]u32
+	var retMask [1]u32
+
+	dlgpu.BitMatSet(allocMat[:], words, 0, 5)
+	dlgpu.BitMatSet(allocMat[:], words, 1, 6)
+	dlgpu.BitMatSet(allocMat[:], words, 2, 7)
+	dlgpu.BitMatSet(assignMat[:], words, 3, 0)
+	dlgpu.BitMatSet(storeMat[:], words, 1, 3)
+	dlgpu.BitMatSet(loadMat[:], words, 4, 1)
+	stackMask[0] = (u32(1) << 5) | (u32(1) << 7)
+	retMask[0] = u32(1) << 4
+
+	var cpuPts [8]u32
+	var cpuAlias [8]u32
+	var cpuEsc [8]u32
+	var cpuSlab [1024]u32
+	errC := dlgpu.WithBitMatrixCPU(cpuSlab[:], func(c compute.Compute) error {
+		_, okC := dlgpu.SolveAndersenGPU(c, n, allocMat[:], assignMat[:], loadMat[:], storeMat[:], stackMask[:], retMask[:], 16, cpuPts[:], cpuAlias[:], cpuEsc[:])
+		t.Assert(okC, "CPU SolveAndersenGPU succeeded")
+		return nil
+	})
+	t.Assert(errC == nil, "CPU Andersen completed cleanly")
+
+	var gpuPts [8]u32
+	var gpuAlias [8]u32
+	var gpuEsc [8]u32
+	var gpuStats dlgpu.AndersenStats
+	errG := WithCompute(&dev, func(c compute.Compute) error {
+		st, okG := dlgpu.SolveAndersenGPU(c, n, allocMat[:], assignMat[:], loadMat[:], storeMat[:], stackMask[:], retMask[:], 16, gpuPts[:], gpuAlias[:], gpuEsc[:])
+		gpuStats = st
+		t.Assert(okG, "Vulkan SolveAndersenGPU succeeded")
+		return nil
+	})
+	t.Assert(errG == nil, "Vulkan Andersen completed cleanly")
+	t.Assert(gpuStats.Rounds >= 2, "Vulkan Andersen converged in >= 2 mutually-recursive rounds")
+	for i := usize(0); i < 8; i++ {
+		t.AssertEqUint(u64(gpuPts[i]), u64(cpuPts[i]), "Vulkan pts bit-exact match with CPU")
+		t.AssertEqUint(u64(gpuAlias[i]), u64(cpuAlias[i]), "Vulkan alias bit-exact match with CPU")
+		t.AssertEqUint(u64(gpuEsc[i]), u64(cpuEsc[i]), "Vulkan escapes bit-exact match with CPU")
+	}
+	t.Assert(dlgpu.BitMatHas(gpuPts[:], words, 4, 5), "Vulkan proved pts(4, 5) via store+load fixpoint")
+	t.Assert(dlgpu.BitMatHas(gpuAlias[:], words, 0, 4) && !dlgpu.BitMatHas(gpuAlias[:], words, 0, 0), "Vulkan proved alias(0, 4) and !alias(0, 0)")
+	t.Assert(dlgpu.BitMatHas(gpuEsc[:], words, 4, 5) && !dlgpu.BitMatHas(gpuEsc[:], words, 2, 7), "Vulkan proved escapes(4, 5) and non-escaping stack(7)")
 }

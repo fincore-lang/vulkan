@@ -1,0 +1,196 @@
+// Live CPU vs Headless Vulkan GPU Benchmark for 6-Rule Andersen's Points-To,
+// Alias & Stack-Escape Datalog Analysis compiled to Word-Packed 32-Bit Bit-Matrix
+// Compute Shaders (`std/datalog/gpu/bitmatrix.fc`).
+//
+// Program evaluated in full semi-naive mutually-recursive fixpoint:
+//   1. pts(v, o)      :- alloc(v, o).
+//   2. pts(v, o)      :- assign(v, u), pts(u, o).
+//   3. pts(v, o)      :- load(v, p), pts(p, q), heap_pts(q, o).
+//   4. heap_pts(q, o) :- store(p, u), pts(p, q), pts(u, o).
+//   5. alias(x, y)    :- pts(x, o), pts(y, o), x != y.
+//   6. escapes(v, o)  :- returned(v), pts(v, o), stack(o).
+package main with Clock, FFI, Globals, Stdio
+
+import (
+	"github.com/fincore-lang/vulkan"
+	dlgpu "std/datalog/gpu"
+	"std/gpu/compute"
+)
+
+const (
+	DomN      u32   = 4096
+	Words     u32   = DomN / 32
+	MatWords  usize = usize(DomN * Words) // 524,288 u32 words = 16,777,216 bits per relation
+	SlabWords usize = MatWords * 18       // CPU scratch arena for 17 buffers (~36 MiB .bss)
+)
+
+var (
+	gAlloc    [MatWords]u32
+	gAssign   [MatWords]u32
+	gLoad     [MatWords]u32
+	gStore    [MatWords]u32
+	gStack    [Words]u32
+	gRet      [Words]u32
+	gCpuPts   [MatWords]u32
+	gCpuAlias [MatWords]u32
+	gCpuEsc   [MatWords]u32
+	gGpuPts   [MatWords]u32
+	gGpuAlias [MatWords]u32
+	gGpuEsc   [MatWords]u32
+	gCpuSlab  [SlabWords]u32
+	gOutBuf   [4096]byte
+)
+
+// buildSyntheticProgramGraph creates a realistic whole-program IR pointer graph
+// with 2048 variables/objects across 64 modules: allocation sites, copy chains,
+// multi-level indirect stores & loads (forcing mutually-recursive pts <-> heap_pts
+// fixpoint rounds), plus stack objects and returned variables.
+func buildSyntheticProgramGraph() {
+	for i := usize(0); i < MatWords; i++ {
+		gAlloc[i] = 0
+		gAssign[i] = 0
+		gLoad[i] = 0
+		gStore[i] = 0
+	}
+	for w := usize(0); w < usize(Words); w++ {
+		gStack[w] = 0
+		gRet[w] = 0
+	}
+
+	// Entities 0..2047: pointer variables; 2048..4095: heap/stack allocation objects
+	for obj := u32(2048); obj < DomN; obj++ {
+		if (obj & 3) == 0 {
+			gStack[usize(obj/32)] |= u32(1) << (obj & 31)
+		}
+	}
+	for v := u32(0); v < 2048; v++ {
+		obj0 := u32(2048) + ((v * 13 + 7) & 2047)
+		dlgpu.BitMatSet(gAlloc[:], Words, v, obj0)
+		if (v & 7) == 0 {
+			obj1 := u32(2048) + ((v * 29 + 19) & 2047)
+			dlgpu.BitMatSet(gAlloc[:], Words, v, obj1)
+		}
+		// Copy/assign edges forming depth-6 call/PHI chains within 16-var modules
+		if (v & 15) > 0 {
+			dlgpu.BitMatSet(gAssign[:], Words, v, v-1)
+		}
+		if (v & 15) >= 3 && (v & 1) == 0 {
+			dlgpu.BitMatSet(gAssign[:], Words, v, v-3)
+		}
+		// Indirect stores & loads (forcing true mutually-recursive pts <-> heap_pts!)
+		if (v & 7) == 2 && v+2 < 2048 {
+			dlgpu.BitMatSet(gStore[:], Words, v, v+1)
+			dlgpu.BitMatSet(gLoad[:], Words, v+2, v)
+		}
+		if (v & 15) == 10 && v >= 6 {
+			dlgpu.BitMatSet(gStore[:], Words, v-2, v-4)
+			dlgpu.BitMatSet(gLoad[:], Words, v, v-2)
+		}
+		if (v & 7) == 5 {
+			gRet[usize(v/32)] |= u32(1) << (v & 31)
+		}
+	}
+}
+
+func main() error with Clock, FFI, Stdio {
+	buildSyntheticProgramGraph()
+
+	// 1. CPU Bit-Matrix Reference Run
+	var cpuStats dlgpu.AndersenStats
+	var cpuOK bool = false
+	t0 := Clock.Now()
+	_ = dlgpu.WithBitMatrixCPU(gCpuSlab[:], func(c compute.Compute) error {
+		st, ok := dlgpu.SolveAndersenGPU(
+			c, DomN,
+			gAlloc[:], gAssign[:], gLoad[:], gStore[:],
+			gStack[:], gRet[:], 32,
+			gCpuPts[:], gCpuAlias[:], gCpuEsc[:],
+		)
+		cpuStats = st
+		cpuOK = ok
+		return nil
+	})
+	t1 := Clock.Now()
+	if !cpuOK {
+		return Stdio.WriteStdout(const []byte("CPU SolveAndersenGPU failed\n"))
+	}
+	cpuUs := (t1 - t0) / 1000
+
+	// 2. Real Headless Vulkan Compute GPU Run
+	dev, okV := vulkan.OpenCompute()
+	if !okV {
+		return Stdio.WriteStdout(const []byte("vulkan: no compute device available\n"))
+	}
+	defer dev.Close()
+
+	// Warmup run (pipeline compilation cache)
+	_ = vulkan.WithCompute(&dev, func(c compute.Compute) error {
+		_, _ = dlgpu.SolveAndersenGPU(
+			c, DomN,
+			gAlloc[:], gAssign[:], gLoad[:], gStore[:],
+			gStack[:], gRet[:], 32,
+			gGpuPts[:], gGpuAlias[:], gGpuEsc[:],
+		)
+		return nil
+	})
+
+	var gpuStats dlgpu.AndersenStats
+	var gpuOK bool = false
+	t2 := Clock.Now()
+	_ = vulkan.WithCompute(&dev, func(c compute.Compute) error {
+		st, ok := dlgpu.SolveAndersenGPU(
+			c, DomN,
+			gAlloc[:], gAssign[:], gLoad[:], gStore[:],
+			gStack[:], gRet[:], 32,
+			gGpuPts[:], gGpuAlias[:], gGpuEsc[:],
+		)
+		gpuStats = st
+		gpuOK = ok
+		return nil
+	})
+	t3 := Clock.Now()
+	if !gpuOK {
+		return Stdio.WriteStdout(const []byte("Vulkan SolveAndersenGPU failed\n"))
+	}
+	gpuUs := (t3 - t2) / 1000
+	if gpuUs == 0 {
+		gpuUs = 1
+	}
+
+	// 3. Bit-exact verification across all 3 * 4,194,304 = 12,582,912 bits!
+	var mismatches u64 = 0
+	for i := usize(0); i < MatWords; i++ {
+		if gCpuPts[i] != gGpuPts[i] {
+			mismatches++
+		}
+		if gCpuAlias[i] != gGpuAlias[i] {
+			mismatches++
+		}
+		if gCpuEsc[i] != gGpuEsc[i] {
+			mismatches++
+		}
+	}
+
+	var speedupX10 u64 = 0
+	if gpuUs > 0 {
+		speedupX10 = (cpuUs * 10) / gpuUs
+	}
+	n := formatTo(
+		gOutBuf[:],
+		"=== FinCore 6-Rule Andersen Points-To / Alias / Escape: CPU vs Vulkan GPU ===\n"+
+			"Domain N = %d vars/objs (16,777,216 bits/matrix, 50,331,648 bits verified)\n"+
+			"Fixpoint rounds: %d | GPU dispatches: %d\n"+
+			"Derived facts:   pts=%d | alias=%d | escapes=%d\n"+
+			"CPU Bit-Matrix:  %d us\n"+
+			"Vulkan GPU:      %d us\n"+
+			"GPU Speedup:     %d.%dx\n"+
+			"Bit mismatches:  %d (CPU pts=%d, GPU pts=%d)\n",
+		DomN,
+		gpuStats.Rounds, gpuStats.Dispatches,
+		gpuStats.PtsFacts, gpuStats.AliasFacts, gpuStats.EscapeFacts,
+		cpuUs, gpuUs,
+		speedupX10/10, speedupX10%10,
+		mismatches, cpuStats.PtsFacts, gpuStats.PtsFacts,
+	)
+	return Stdio.WriteStdout(gOutBuf[:n])
+}

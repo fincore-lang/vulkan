@@ -46,8 +46,10 @@ const (
 	VK_STRUCTURE_TYPE_DEV_Q_CI     u32 = 2
 	VK_STRUCTURE_TYPE_DEV_CI       u32 = 3
 	VK_STRUCTURE_TYPE_SUBMIT_INFO  u32 = 4
+	VK_STRUCTURE_TYPE_MEM_ALLOC    u32 = 5
 	VK_STRUCTURE_TYPE_FENCE_CI     u32 = 8
 	VK_STRUCTURE_TYPE_SEMAPHORE_CI u32 = 9
+	VK_STRUCTURE_TYPE_BUFFER_CI    u32 = 12
 	VK_STRUCTURE_TYPE_IMG_VIEW_CI  u32 = 15
 	VK_STRUCTURE_TYPE_SHADER_CI    u32 = 16
 	VK_STRUCTURE_TYPE_STAGE_CI     u32 = 18
@@ -59,7 +61,12 @@ const (
 	VK_STRUCTURE_TYPE_BLEND_CI     u32 = 26
 	VK_STRUCTURE_TYPE_DYN_CI       u32 = 27
 	VK_STRUCTURE_TYPE_GFX_PIPE_CI  u32 = 28
+	VK_STRUCTURE_TYPE_COMP_PIPE_CI u32 = 29
 	VK_STRUCTURE_TYPE_PIPE_LAY_CI  u32 = 30
+	VK_STRUCTURE_TYPE_DESC_LAY_CI  u32 = 32
+	VK_STRUCTURE_TYPE_DESC_POOL_CI u32 = 33
+	VK_STRUCTURE_TYPE_DESC_ALLOC   u32 = 34
+	VK_STRUCTURE_TYPE_WRITE_DESC   u32 = 35
 	VK_STRUCTURE_TYPE_FB_CI        u32 = 37
 	VK_STRUCTURE_TYPE_RP_CI        u32 = 38
 	VK_STRUCTURE_TYPE_CMD_POOL_CI  u32 = 39
@@ -116,6 +123,16 @@ const (
 	VK_QUEUE_GRAPHICS_BIT        u32 = 1
 	VK_QUEUE_COMPUTE_BIT         u32 = 2
 	VK_QUEUE_TRANSFER_BIT        u32 = 4
+	VK_BUFFER_USAGE_TRANSFER_SRC u32 = 0x1
+	VK_BUFFER_USAGE_TRANSFER_DST u32 = 0x2
+	VK_BUFFER_USAGE_STORAGE_BIT  u32 = 0x20
+	VK_MEM_PROP_DEVICE_LOCAL     u32 = 0x1
+	VK_MEM_PROP_HOST_VISIBLE     u32 = 0x2
+	VK_MEM_PROP_HOST_COHERENT    u32 = 0x4
+	VK_DESC_TYPE_STORAGE_BUFFER  u32 = 7
+	VK_DESC_POOL_FREE_SET_BIT    u32 = 0x1
+	VK_CMD_BUF_ONE_TIME_SUBMIT   u32 = 0x1
+	VK_WHOLE_SIZE                u64 = 0xffffffffffffffff
 )
 
 // ---------------------------------------------------------------------------
@@ -572,3 +589,188 @@ extern "vkResetFences" func ResetFences(dev u64, count u32, pFences const *u64) 
 extern "vkAcquireNextImageKHR" func AcquireNextImageKHR(dev u64, sc u64, timeout u64, sem u64, fence u64, pIdx *u32) i32 with FFI
 extern "vkQueueSubmit" func QueueSubmit(q u64, count u32, pSub const *SubmitInfo, fence u64) i32 with FFI
 extern "vkQueuePresentKHR" func QueuePresentKHR(q u64, pPres const *PresentInfoKHR) i32 with FFI
+
+// ---------------------------------------------------------------------------
+// Vulkan 1.0 Compute Structs & FFI Bindings (Storage Buffers, Descriptors, Dispatch)
+
+type MemoryType struct {
+	PropertyFlags u32
+	HeapIndex     u32
+}
+
+type MemoryHeap struct {
+	Size  u64
+	Flags u32
+}
+
+type PhysicalDeviceMemoryProperties struct {
+	MemoryTypeCount u32
+	MemoryTypes     [32]MemoryType
+	MemoryHeapCount u32
+	MemoryHeaps     [16]MemoryHeap
+}
+
+type BufferCreateInfo struct {
+	SType                 u32
+	PNext                 u64
+	Flags                 u32
+	Size                  u64
+	Usage                 u32
+	SharingMode           u32
+	QueueFamilyIndexCount u32
+	PQueueFamilyIndices   u64
+}
+
+type MemoryRequirements struct {
+	Size           u64
+	Alignment      u64
+	MemoryTypeBits u32
+}
+
+type MemoryAllocateInfo struct {
+	SType           u32
+	PNext           u64
+	AllocationSize  u64
+	MemoryTypeIndex u32
+}
+
+type DescriptorSetLayoutBinding struct {
+	Binding            u32
+	DescriptorType     u32
+	DescriptorCount    u32
+	StageFlags         u32
+	PImmutableSamplers u64
+}
+
+type DescriptorSetLayoutCreateInfo struct {
+	SType        u32
+	PNext        u64
+	Flags        u32
+	BindingCount u32
+	PBindings    const *DescriptorSetLayoutBinding
+}
+
+type DescriptorPoolSize struct {
+	Type            u32
+	DescriptorCount u32
+}
+
+type DescriptorPoolCreateInfo struct {
+	SType         u32
+	PNext         u64
+	Flags         u32
+	MaxSets       u32
+	PoolSizeCount u32
+	PPoolSizes    const *DescriptorPoolSize
+}
+
+type DescriptorSetAllocateInfo struct {
+	SType              u32
+	PNext              u64
+	DescriptorPool     u64
+	DescriptorSetCount u32
+	PSetLayouts        const *u64
+}
+
+type DescriptorBufferInfo struct {
+	Buffer u64
+	Offset u64
+	Range  u64
+}
+
+type WriteDescriptorSet struct {
+	SType            u32
+	PNext            u64
+	DstSet           u64
+	DstBinding       u32
+	DstArrayElement  u32
+	DescriptorCount  u32
+	DescriptorType   u32
+	PImageInfo       u64
+	PBufferInfo      const *DescriptorBufferInfo
+	PTexelBufferView u64
+}
+
+type ComputePipelineLayoutCreateInfo struct {
+	SType                  u32
+	PNext                  u64
+	Flags                  u32
+	SetLayoutCount         u32
+	PSetLayouts            const *u64
+	PushConstantRangeCount u32
+	PPushConstantRanges    const *PushConstantRange
+}
+
+type ComputeShaderModuleCreateInfo struct {
+	SType    u32
+	PNext    u64
+	Flags    u32
+	CodeSize usize
+	PCode    const *byte
+}
+
+type ComputePipelineCreateInfo struct {
+	SType              u32
+	PNext              u64
+	Flags              u32
+	Stage              PipelineShaderStageCreateInfo
+	Layout             u64
+	BasePipelineHandle u64
+	BasePipelineIndex  i32
+}
+
+extern "vkGetPhysicalDeviceMemoryProperties" func GetPhysicalDeviceMemoryProperties(phys u64, pProps *PhysicalDeviceMemoryProperties) with FFI
+extern "vkCreateBuffer" func CreateBuffer(dev u64, info const *BufferCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyBuffer" func DestroyBuffer(dev u64, buf u64, alloc u64) with FFI
+extern "vkGetBufferMemoryRequirements" func GetBufferMemoryRequirements(dev u64, buf u64, out *MemoryRequirements) with FFI
+extern "vkAllocateMemory" func AllocateMemory(dev u64, info const *MemoryAllocateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkFreeMemory" func FreeMemory(dev u64, mem u64, alloc u64) with FFI
+extern "vkBindBufferMemory" func BindBufferMemory(dev u64, buf u64, mem u64, offset u64) i32 with FFI
+extern "vkMapMemory" func MapMemory(dev u64, mem u64, offset u64, size u64, flags u32, ppData *u64) i32 with FFI
+extern "vkUnmapMemory" func UnmapMemory(dev u64, mem u64) with FFI
+extern "vkCreateDescriptorSetLayout" func CreateDescriptorSetLayout(dev u64, info const *DescriptorSetLayoutCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyDescriptorSetLayout" func DestroyDescriptorSetLayout(dev u64, layout u64, alloc u64) with FFI
+extern "vkCreateDescriptorPool" func CreateDescriptorPool(dev u64, info const *DescriptorPoolCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkDestroyDescriptorPool" func DestroyDescriptorPool(dev u64, pool u64, alloc u64) with FFI
+extern "vkAllocateDescriptorSets" func AllocateDescriptorSets(dev u64, info const *DescriptorSetAllocateInfo, out *u64) i32 with FFI
+extern "vkFreeDescriptorSets" func FreeDescriptorSets(dev u64, pool u64, count u32, pSets const *u64) i32 with FFI
+extern "vkUpdateDescriptorSets" func UpdateDescriptorSets(dev u64, writeCount u32, pWrites const *WriteDescriptorSet, copyCount u32, pCopies u64) with FFI
+extern "vkCreateShaderModule" func CreateComputeShaderModule(dev u64, info const *ComputeShaderModuleCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkCreatePipelineLayout" func CreateComputePipelineLayout(dev u64, info const *ComputePipelineLayoutCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkCreateComputePipelines" func CreateComputePipelines(dev u64, cache u64, count u32, info const *ComputePipelineCreateInfo, alloc u64, out *u64) i32 with FFI
+extern "vkCmdBindDescriptorSets" func CmdBindDescriptorSets(cmd u64, bindPoint u32, layout u64, firstSet u32, setCount u32, pSets const *u64, dynCount u32, pDyn u64) with FFI
+extern "vkCmdPushConstants" func CmdPushConstantsU32(cmd u64, layout u64, stageFlags u32, offset u32, size u32, pValues const *u32) with FFI
+extern "vkCmdDispatch" func CmdDispatch(cmd u64, x u32, y u32, z u32) with FFI
+extern "memcpy" func cMemcpyToDevU32(dst u64, src const *u32, n u64) u64 with FFI
+extern "memcpy" func cMemcpyFromDevU32(dst *u32, src u64, n u64) u64 with FFI
+extern "memcpy" func cMemcpyToDevF32(dst u64, src const *f32, n u64) u64 with FFI
+extern "memcpy" func cMemcpyFromDevF32(dst *f32, src u64, n u64) u64 with FFI
+const (
+	VK_STRUCTURE_TYPE_MEMORY_BARRIER       u32 = 46
+	VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT   u32 = 0x00000800
+	VK_PIPELINE_STAGE_TRANSFER_BIT         u32 = 0x00001000
+	VK_ACCESS_SHADER_READ_BIT              u32 = 0x00000020
+	VK_ACCESS_SHADER_WRITE_BIT             u32 = 0x00000040
+	VK_ACCESS_TRANSFER_READ_BIT            u32 = 0x00000800
+	VK_ACCESS_TRANSFER_WRITE_BIT           u32 = 0x00001000
+)
+
+type MemoryBarrier struct {
+	SType         u32
+	_pad0         u32
+	PNext         u64
+	SrcAccessMask u32
+	DstAccessMask u32
+}
+
+type BufferCopy struct {
+	SrcOffset u64
+	DstOffset u64
+	Size      u64
+}
+
+extern "vkResetDescriptorPool" func ResetDescriptorPool(dev u64, pool u64, flags u32) i32 with FFI
+extern "vkCmdPipelineBarrier" func CmdPipelineBarrier(cmd u64, srcStage u32, dstStage u32, depFlags u32, memCnt u32, pMem const *MemoryBarrier, bufCnt u32, pBuf u64, imgCnt u32, pImg u64) with FFI
+extern "vkCmdCopyBuffer" func CmdCopyBuffer(cmd u64, srcBuf u64, dstBuf u64, regionCnt u32, pRegions const *BufferCopy) with FFI
+extern "vkCmdFillBuffer" func CmdFillBuffer(cmd u64, dstBuf u64, dstOffset u64, size u64, data u32) with FFI
+extern "memset" func cMemsetDev(dst u64, v i32, n u64) u64 with FFI
